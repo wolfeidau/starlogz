@@ -439,6 +439,24 @@ func TestDCRHandler_Success(t *testing.T) {
 	require.Equal(t, []any{"authorization_code", "refresh_token"}, grants)
 }
 
+func TestDCRHandler_DropsKeyBasedMetadata(t *testing.T) {
+	srv := newTestOIDCServer(t)
+
+	body := `{"redirect_uris":["https://client.example.com/callback"],"jwks":{"keys":[]},"jwks_uri":"https://client.example.com/jwks.json","software_statement":"eyJhbGciOiJub25lIn0.e30."}`
+	req := httptest.NewRequest(http.MethodPost, "/oauth2/register", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	srv.DCRHandler().ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusCreated, w.Code)
+
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.NotContains(t, resp, "jwks")
+	require.NotContains(t, resp, "jwks_uri")
+	require.NotContains(t, resp, "software_statement")
+}
+
 func TestDCRHandler_MissingRedirectURIs(t *testing.T) {
 	srv := newTestOIDCServer(t)
 

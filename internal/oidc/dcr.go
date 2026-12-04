@@ -133,4 +133,8 @@ func normalizeClientRegistrationMetadata(req *oauthex.ClientRegistrationMetadata
 	if req.TokenEndpointAuthMethod == "" {
 		req.TokenEndpointAuthMethod = tokenEndpointAuthMethodNone
 	}
+	// Public clients only; RFC 7591 §2 lets the server replace unsupported key metadata.
+	req.JWKS = ""
+	req.JWKSURI = ""
+	req.SoftwareStatement = ""
 }
