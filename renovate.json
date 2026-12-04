@@ -28,6 +28,11 @@
       "groupName": "go-minor-patch"
     },
     {
+      "description": "Keep the MCP Go SDK in its own PR; its releases change protocol and auth behavior",
+      "matchPackageNames": ["github.com/modelcontextprotocol/go-sdk"],
+      "groupName": "mcp-go-sdk"
+    },
+    {
       "description": "Group golang.org/x/ packages",
       "matchSourceUrls": ["https://github.com/golang/**"],
       "groupName": "golang-x"
