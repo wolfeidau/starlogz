@@ -68,6 +68,21 @@ type cimdDocument struct {
 	oauthex.ClientRegistrationMetadata
 }
 
+// The embedded metadata's promoted UnmarshalJSON would otherwise drop client_id.
+func (d *cimdDocument) UnmarshalJSON(data []byte) error {
+	if err := json.Unmarshal(data, &d.ClientRegistrationMetadata); err != nil {
+		return err
+	}
+	var id struct {
+		ClientID string `json:"client_id"`
+	}
+	if err := json.Unmarshal(data, &id); err != nil {
+		return err
+	}
+	d.ClientID = id.ClientID
+	return nil
+}
+
 type httpClientIDMetadataResolver struct {
 	client   *http.Client
 	lookupIP func(ctx context.Context, network, host string) ([]net.IP, error)
