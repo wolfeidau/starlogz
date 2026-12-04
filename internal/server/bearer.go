@@ -14,7 +14,6 @@ const mcpChallengeScope = "insights:read insights:write"
 
 // mcpBearerAuth requires insights:read but challenges for both scopes.
 func mcpBearerAuth(verifier auth.TokenVerifier, resourceMetadataURL string) func(http.Handler) http.Handler {
-	challenge := fmt.Sprintf("Bearer resource_metadata=%q, scope=%q", resourceMetadataURL, mcpChallengeScope)
 	verify := auth.RequireBearerToken(verifier, nil)
 
 	return func(next http.Handler) http.Handler {
@@ -27,20 +26,33 @@ func mcpBearerAuth(verifier auth.TokenVerifier, resourceMetadataURL string) func
 		})
 		inner := verify(scoped)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			inner.ServeHTTP(&challengeWriter{ResponseWriter: w, challenge: challenge}, r)
+			inner.ServeHTTP(&challengeWriter{
+				ResponseWriter:      w,
+				resourceMetadataURL: resourceMetadataURL,
+				hasCredentials:      r.Header.Get("Authorization") != "",
+			}, r)
 		})
 	}
 }
 
 type challengeWriter struct {
 	http.ResponseWriter
-	challenge string
+	resourceMetadataURL string
+	hasCredentials      bool
 }
 
 func (w *challengeWriter) WriteHeader(status int) {
-	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		w.Header().Set("WWW-Authenticate", w.challenge)
+	var errParam string
+	switch {
+	case status == http.StatusForbidden:
+		errParam = `error="insufficient_scope", `
+	case status == http.StatusUnauthorized && w.hasCredentials: // RFC 6750 §3.1: no error code without credentials
+		errParam = `error="invalid_token", `
+	case status != http.StatusUnauthorized:
+		w.ResponseWriter.WriteHeader(status)
+		return
 	}
+	w.Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer %sresource_metadata=%q, scope=%q", errParam, w.resourceMetadataURL, mcpChallengeScope))
 	w.ResponseWriter.WriteHeader(status)
 }
 

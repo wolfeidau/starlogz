@@ -624,7 +624,33 @@ func TestMCP_NoAuth_Returns401(t *testing.T) {
 	wwwAuth := resp.Header.Get("WWW-Authenticate")
 	require.Contains(t, wwwAuth, "Bearer")
 	require.Contains(t, wwwAuth, "oauth-protected-resource")
+	require.NotContains(t, wwwAuth, "error=")
 	require.True(t, strings.HasSuffix(wwwAuth, `, scope="insights:read insights:write"`), wwwAuth)
+}
+
+func TestMCP_InvalidToken_Returns401WithInvalidTokenError(t *testing.T) {
+	ts, oidcSrv := testFixture(t)
+
+	expired, err := oidcSrv.IssueJWT("12345678", "test-client", "insights:read", uuid.New().String(), time.Now().Add(-time.Hour))
+	require.NoError(t, err)
+
+	for name, token := range map[string]string{"malformed": "not-a-jwt", "expired": expired} {
+		t.Run(name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(`{}`))
+			require.NoError(t, err)
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Content-Type", "application/json")
+
+			resp, err := http.DefaultClient.Do(req)
+			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
+
+			require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+			wwwAuth := resp.Header.Get("WWW-Authenticate")
+			require.Contains(t, wwwAuth, `error="invalid_token"`)
+			require.True(t, strings.HasSuffix(wwwAuth, `, scope="insights:read insights:write"`), wwwAuth)
+		})
+	}
 }
 
 func TestMCP_WriteOnlyToken_Returns403WithChallenge(t *testing.T) {
@@ -645,6 +671,7 @@ func TestMCP_WriteOnlyToken_Returns403WithChallenge(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, resp.StatusCode)
 	wwwAuth := resp.Header.Get("WWW-Authenticate")
 	require.Contains(t, wwwAuth, "oauth-protected-resource")
+	require.Contains(t, wwwAuth, `error="insufficient_scope"`)
 	require.True(t, strings.HasSuffix(wwwAuth, `, scope="insights:read insights:write"`), wwwAuth)
 }
 
