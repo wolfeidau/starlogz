@@ -127,7 +127,8 @@ Only `token_endpoint_auth_method=none`, authorization codes, refresh tokens,
 and response type `code` are supported. Omitted scope defaults to
 `insights:read insights:write`. Supplied scopes must be supported. Successful
 DCR normalizes grant types to `authorization_code` and `refresh_token` and does
-not issue a client secret.
+not issue a client secret. Key-based metadata (`jwks`, `jwks_uri`,
+`software_statement`) is ignored and not returned in the registration response.
 
 Registrations are persisted without expiry and can be reused. Successful
 authorization and token operations update `last_used_at` at most once per
