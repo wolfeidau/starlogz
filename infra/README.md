@@ -23,6 +23,9 @@ time (`concurrency_group: starlogz-deploy-dev`):
 `CI=true` it does not prompt. If `DATABASE_URL` is set it migrates with that URL
 (and refuses port 6432) instead of loading secrets from SSM.
 
+CI deploys refuse to deploy a commit that is not a descendant of the live
+release; local runs ask for confirmation.
+
 ### Plan guard
 
 After `terraform plan`, `bin/deploy` inspects the plan JSON. It allows only:
