@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Named explicitly because go-cache sets BUILDKITE_CACHE_NAMES for the step.
+buildkite-agent cache restore --name bun
