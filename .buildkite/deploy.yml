@@ -24,18 +24,26 @@ steps:
       queue: hosted
     concurrency_group: starlogz-deploy-dev
     concurrency: 1
+    retry:
+      automatic:
+        # mise-cache exits 75 when GitHub downloads fail.
+        - exit_status: 75
+          limit: 2
     secrets:
       DATABASE_URL: STARLOGZ_MIGRATE_DATABASE_URL
       STARLOGZ_DEV_TFVARS: STARLOGZ_DEV_TFVARS
     commands:
-      # The mise plugin may rewrite mise.lock depending on its version; deploy the committed tree.
+      # mise-cache's mise install may rewrite mise.lock; deploy the committed tree.
       - git checkout -- mise.lock
       - umask 077
       - printf '%s\n' "$$STARLOGZ_DEV_TFVARS" > infra/terraform/terraform.tfvars
       - unset STARLOGZ_DEV_TFVARS
       - bin/deploy dev
     plugins:
-      - mise#v1.1.6: ~
+      - ./.buildkite/plugins/mise-cache: ~
+      - ./.buildkite/plugins/go-cache:
+          name: go_deploy
+      - ./.buildkite/plugins/bun-cache: ~
       - aws-assume-role-with-web-identity#v1.8.2:
           role-arn: "${STARLOGZ_DEPLOY_ROLE_ARN?}"
     env:

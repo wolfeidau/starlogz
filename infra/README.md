@@ -38,6 +38,14 @@ with the offending addresses listed. Run locally, it prints them and asks for
 confirmation. Apply infrastructure changes by running `bin/deploy` or terraform
 locally.
 
+### CI caching
+
+Both pipelines use the vendored `mise-cache`, `go-cache` and `bun-cache` plugins
+(`.buildkite/plugins/`) with Buildkite Cache; keys live in `.buildkite/cache.yml`.
+Only default-branch builds save; branch builds restore. Bumping `MISE_VERSION`
+in `mise-cache`'s `hooks/environment` requires updating the SHA256s in its
+`hooks/pre-command`, and the version is part of the cache key.
+
 ## One-time setup
 
 ### AWS: Buildkite OIDC provider

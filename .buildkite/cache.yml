@@ -1,0 +1,54 @@
+caches:
+  - name: mise
+    cache_key:
+      - starlogz-mise-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: MISE_VERSION }
+      - { checksum: [mise.toml, mise.lock, ".buildkite/plugins/mise-cache/hooks/*"] }
+    target_paths:
+      - ~/.cache/starlogz-mise
+  - name: go_lint
+    cache_key:
+      - starlogz-go-lint-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: GO_CACHE_VERSION, fallback_limit: true }
+      - { checksum: [go.mod, go.sum, "**/*.go"] }
+    target_paths:
+      - ~/.cache/starlogz-go
+  - name: go_test
+    cache_key:
+      - starlogz-go-test-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: GO_CACHE_VERSION, fallback_limit: true }
+      - { checksum: [go.mod, go.sum, "**/*.go"] }
+    target_paths:
+      - ~/.cache/starlogz-go
+  - name: go_check
+    cache_key:
+      - starlogz-go-check-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: GO_CACHE_VERSION, fallback_limit: true }
+      - { checksum: [go.mod, go.sum, "**/*.go"] }
+    target_paths:
+      - ~/.cache/starlogz-go
+  - name: go_deploy
+    cache_key:
+      - starlogz-go-deploy-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: GO_CACHE_VERSION, fallback_limit: true }
+      - { checksum: [go.mod, go.sum, "**/*.go"] }
+    target_paths:
+      - ~/.cache/starlogz-go
+  - name: bun
+    cache_key:
+      - starlogz-bun-v1
+      - { agent: os }
+      - { agent: arch }
+      - { checksum: [bun.lock] }
+    target_paths:
+      - ~/.cache/starlogz-bun

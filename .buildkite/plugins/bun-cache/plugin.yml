@@ -1,0 +1,6 @@
+name: Bun Cache
+description: Restores and saves bun's package cache with Buildkite Cache
+author: https://github.com/wolfeidau
+configuration:
+  properties: {}
+  additionalProperties: false

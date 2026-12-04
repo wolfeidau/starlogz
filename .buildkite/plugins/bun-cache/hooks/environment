@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Must match target_paths in .buildkite/cache.yml.
+export BUN_INSTALL_CACHE_DIR="${HOME}/.cache/starlogz-bun"
