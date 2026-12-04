@@ -27,6 +27,9 @@ An MCP client:
 1. Probes `/mcp` and receives a bearer challenge with the protected-resource
    metadata URL and `scope="insights:read insights:write"`. `insights:read` is
    the minimum scope for `/mcp`; write tools require `insights:write`.
+   Challenges carry `error="invalid_token"` when a presented token is rejected
+   and `error="insufficient_scope"` on 403, and no error code when no token was
+   sent.
 2. Reads protected-resource and authorization-server metadata.
 3. Identifies itself through an existing registration, Dynamic Client
    Registration (DCR), or an HTTPS Client ID Metadata Document (CIMD) when
