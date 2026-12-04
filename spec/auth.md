@@ -152,9 +152,11 @@ The response must be a `200` JSON document no larger than 5 KiB with no trailing
 JSON value. It must provide an exact string match for `client_id`, a non-empty
 `client_name` no longer than 256 bytes, and one to ten valid `redirect_uris`.
 Scope metadata is limited to 1024 bytes. Only public clients using
-`token_endpoint_auth_method=none`, the authorization-code grant, optional
-refresh-token grant, response type `code`, and supported Starlogz scopes are
-accepted. Omitted authentication method, grant types, response types, and scope
+`token_endpoint_auth_method=none` and supported Starlogz scopes are accepted.
+As CIMD requires, declared `grant_types` and `response_types` are reduced to
+the values Starlogz supports and other values are ignored. The result must
+include the authorization-code grant and response type `code`; the refresh
+grant is enabled only when declared. Omitted authentication method, grant types, response types, and scope
 default to `none`, `authorization_code`, `code`, and
 `insights:read insights:write`, respectively. Key-based or signed client
 metadata is not supported. Presentation fields other than `logo_uri` are

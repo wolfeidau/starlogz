@@ -96,7 +96,7 @@ func (s *Server) resolveClientForAuthorize(ctx context.Context, log *slog.Logger
 			log.WarnContext(ctx, "authorize: unknown client_id")
 			return nil, &oauthRequestError{code: oauthErrorInvalidClient, description: "unknown client_id", status: http.StatusBadRequest}
 		case errors.Is(err, ErrCIMDInvalidMetadata):
-			log.WarnContext(ctx, "authorize: invalid client metadata")
+			log.WarnContext(ctx, "authorize: invalid client metadata", slog.Any("error", err))
 			return nil, &oauthRequestError{code: oauthErrorInvalidClient, description: "invalid client metadata", status: http.StatusBadRequest}
 		default:
 			log.ErrorContext(ctx, "resolve client metadata failed", slog.Any("error", err))

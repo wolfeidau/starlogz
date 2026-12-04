@@ -197,10 +197,19 @@ func normalizeCIMDMetadata(req *oauthex.ClientRegistrationMetadata) {
 	if len(req.ResponseTypes) == 0 {
 		req.ResponseTypes = []string{oauthCode}
 	}
+	// CIMD §6: keep only the types this server supports; validation rejects an empty result.
+	req.GrantTypes = supportedValues(req.GrantTypes, oauthGrantAuthorizationCode, oauthGrantRefreshToken)
+	req.ResponseTypes = supportedValues(req.ResponseTypes, oauthCode)
 	if req.TokenEndpointAuthMethod == "" {
 		req.TokenEndpointAuthMethod = tokenEndpointAuthMethodNone
 	}
 	req.Scope = normalizeScope(req.Scope, defaultRegisteredClientScope)
+}
+
+func supportedValues(values []string, supported ...string) []string {
+	return slices.DeleteFunc(slices.Clone(values), func(v string) bool {
+		return !slices.Contains(supported, v)
+	})
 }
 
 func validateCIMDDocument(clientID string, doc *cimdDocument) error {
@@ -227,16 +236,6 @@ func validateCIMDDocument(clientID string, doc *cimdDocument) error {
 	}
 	if !slices.Contains(doc.GrantTypes, oauthGrantAuthorizationCode) {
 		return fmt.Errorf("%w: authorization_code grant_type is required", ErrCIMDInvalidMetadata)
-	}
-	for _, grantType := range doc.GrantTypes {
-		if grantType != oauthGrantAuthorizationCode && grantType != oauthGrantRefreshToken {
-			return fmt.Errorf("%w: unsupported grant_type %q", ErrCIMDInvalidMetadata, grantType)
-		}
-	}
-	for _, responseType := range doc.ResponseTypes {
-		if responseType != oauthCode {
-			return fmt.Errorf("%w: unsupported response_type %q", ErrCIMDInvalidMetadata, responseType)
-		}
 	}
 	if !slices.Contains(doc.ResponseTypes, oauthCode) {
 		return fmt.Errorf("%w: response_type code is required", ErrCIMDInvalidMetadata)
