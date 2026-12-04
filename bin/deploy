@@ -22,6 +22,39 @@ confirm() {
   [[ "${ans}" == [yY] ]] || { echo "aborted."; exit 1; }
 }
 
+# A stale deploy build must not roll back a newer release (serialized by the CI concurrency group).
+check_live_commit() {
+  local desc sha
+  if ! desc=$(aws lambda get-function-configuration --function-name "starlogz-${ENV}" --query Description --output text 2>/dev/null); then
+    echo "note: could not read live version; skipping stale-commit check"
+    return 0
+  fi
+  sha=$(grep -oE -- '-[0-9a-f]{7,40}$' <<<"${desc}" | tr -d '-' || true)
+  if [[ -z "${sha}" ]]; then
+    echo "note: live version has no commit SHA; skipping stale-commit check"
+    return 0
+  fi
+  if ! git rev-parse --verify --quiet "${sha}^{commit}" >/dev/null; then
+    git fetch --quiet origin main || true
+  fi
+  if ! git rev-parse --verify --quiet "${sha}^{commit}" >/dev/null; then
+    echo "warning: live commit ${sha} not found; skipping stale-commit check"
+    return 0
+  fi
+  if git merge-base --is-ancestor "${sha}" HEAD; then
+    echo "    live: ${sha} (ancestor of HEAD)"
+    return 0
+  fi
+  echo "live commit ${sha} is not an ancestor of HEAD $(git rev-parse --short HEAD)"
+  if [[ "${CI:-}" == "true" ]]; then
+    echo "error: refusing to deploy an older commit"
+    exit 1
+  fi
+  confirm "Deploying will roll ${ENV} back from ${sha}."
+}
+
+check_live_commit
+
 # Lists managed resources whose planned change is not a Lambda code update.
 PLAN_GUARD_JQ='
   .resource_changes[]?
