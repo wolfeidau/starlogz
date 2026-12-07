@@ -8,10 +8,10 @@ golangci-lint = "2.15.0"
 goreleaser = "v2.20.3"
 tflint = "0.66.0"
 bun = "1.4.5"
-terraform = "1.17.2"
-aws-cli = "2.43.1"
+terraform = "1.17.3"
+aws-cli = "2.43.2"
 jq = "1.8.2"
-shellcheck = "0.11.0"
+shellcheck = "0.12.0"
 
 [tasks."check:tidy"]
 run = "go mod tidy -diff"
