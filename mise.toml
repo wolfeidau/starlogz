@@ -9,7 +9,7 @@ goreleaser = "v2.20.5"
 tflint = "0.66.0"
 bun = "1.4.5"
 terraform = "1.17.3"
-aws-cli = "2.43.3"
+aws-cli = "2.43.4"
 jq = "1.8.2"
 shellcheck = "0.12.0"
 
