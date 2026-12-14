@@ -4,12 +4,12 @@ lockfile = true
 
 [tools]
 go = "1.27.5"
-golangci-lint = "2.15.0"
-goreleaser = "v2.20.5"
+golangci-lint = "2.16.0"
+goreleaser = "v2.20.6"
 tflint = "0.66.0"
 bun = "1.4.5"
 terraform = "1.17.3"
-aws-cli = "2.43.5"
+aws-cli = "2.43.7"
 jq = "1.8.2"
 shellcheck = "0.12.0"
 
