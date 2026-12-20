@@ -1,7 +1,7 @@
 # Cursor pagination
 
 > Status: Current contract
-> Last reviewed: 2026-07-28
+> Last reviewed: 2026-12-20
 > Authority: Behavioral, compatibility, and security contract; current code, migrations, and tests provide implementation evidence.
 
 Starlogz supports cursor pagination for MCP `insight_list` and
@@ -24,16 +24,27 @@ updated_at DESC, id DESC
 
 Continuation uses the last returned tuple as an exclusive boundary. The ID
 tie-breaker makes traversal deterministic when insights have the same update
-timestamp. Tag filters apply to every page.
+timestamp. Optional `tag`, `statuses` (defaults to `["active"]`), `categories`,
+and `keyed` (`all`, `keyed`, `unkeyed`) filters apply to every page and are
+bound to list cursors.
+
+MCP `insight_list` also accepts optional `detail` (`full` default, `standard`,
+or `brief`). Compact projections omit `content` and return a bounded leading
+`snippet` (40 words / 512 UTF-8 bytes for `standard`, 20 words / 256 bytes for
+`brief`). Because `detail` changes only response projection, it is not bound to
+list cursors.
 
 ## Cursor contract
 
 Cursors are opaque, URL-safe, stateless, versioned strings. Clients store and
 return them without interpretation. Each cursor is bound to its operation,
-project, and relevant filters: the optional tag for lists and the search inputs
-defined below. Changed filters, malformed values, unsupported versions, and
-values longer than 1024 characters return `invalid_cursor`. MCP reports a tool
-error; Connect maps it to `INVALID_ARGUMENT`.
+project, and relevant filters: `tag`, `statuses`, `categories`, and `keyed` for
+lists, and the search inputs defined below. When new filters are omitted or equal
+to their defaults (`statuses` empty or `["active"]`, `categories` empty, `keyed`
+empty or `"all"`), the filter hash retains its prior encoding so previously
+issued cursors remain valid. Changed filters, malformed values, unsupported
+versions, and values longer than 1024 characters return `invalid_cursor`. MCP
+reports a tool error; Connect maps it to `INVALID_ARGUMENT`.
 
 Cursors do not expire. They contain ordering state and a filter hash, not raw
 queries, tags, organization IDs, or insight content. A cursor does not grant
@@ -47,14 +58,16 @@ This preserves traversal for insights written at the Unix epoch or earlier.
 ## Search contract
 
 Search cursors are bound to the project, exact query, effective query mode,
-effective tag mode, a canonical tag set, and the canonical `exclude_ids` set.
-Tag or exclusion order and duplicates are ignored because they do not change
-the result set. Existing MCP tag lower-casing is applied before
-canonicalization; Connect retains its existing case-sensitive tag input
-behavior. UUID exclusions are parsed, deduplicated, and sorted before hashing.
+effective tag mode, a canonical tag set, the canonical `exclude_ids` set, and
+non-default canonical `statuses` and `categories` sets. Tag, exclusion, status,
+or category order and duplicates are ignored because they do not change the
+result set. Existing MCP tag lower-casing is applied before canonicalization;
+Connect retains its existing case-sensitive tag input behavior. UUID exclusions
+are parsed, deduplicated, and sorted before hashing.
 
-Omitted and empty exclusion sets preserve the earlier filter-hash encoding, so
-already-issued cursors remain valid. Continuation requires the same exclusions;
+Omitted and default filter sets (empty exclusions, empty or `["active"]`
+statuses, empty categories) preserve the earlier filter-hash encoding, so
+already-issued cursors remain valid. Continuation requires the same filters;
 changing them returns `invalid_cursor`. Callers normally start a new search
 when expanding the surfaced-ID set. `detail` is not cursor-bound because it
 changes only the response projection, not membership or ordering.

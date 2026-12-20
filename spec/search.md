@@ -21,10 +21,11 @@ Ranking uses `ts_rank(search_vector, query, 1)` (dividing by `1 + log(document_l
 
 ## MCP result projection
 
-MCP search results contain a bounded `snippet` plus ID, optional key, tags,
-category, source, update time, and revision. They do not contain an unbounded
-`content` field; callers use `insight_get` to retrieve a selected result in
-full. A short insight may fit entirely inside the bounded snippet.
+MCP search results contain a bounded `snippet` plus ID, optional key, optional
+title, tags, category, source, status, optional `superseded_by`, update time,
+`verified_at`, and revision. They do not contain an unbounded `content` field;
+callers use `insight_get` to retrieve a selected result in full. A short insight
+may fit entirely inside the bounded snippet.
 
 The optional `detail` input selects the discovery projection:
 
@@ -42,25 +43,41 @@ selected. A byte-truncated snippet ends with an ellipsis within its bound.
 Highlight markers are disabled. A result matching through tags alone receives
 a bounded leading content fragment.
 
-Snippet text is returned only as JSON text and is not trusted HTML. Any future
-rendered use must pass through the existing server sanitization boundary. The
-Connect dashboard search contract is unchanged and continues to return complete
-insights with server-rendered sanitized HTML.
+Snippet text in MCP responses is returned only as JSON text and is not trusted
+HTML. Connect `SearchInsights` continues returning complete insights with
+server-rendered sanitized `rendered_html`, and additionally returns a bounded
+`snippet_html` generated via `ts_headline` with sentinel delimiters, HTML-escaped
+text, and a strict bluemonday allowlist permitting only `<mark>` tags.
 
 This intentionally replaces the pre-production 0.x MCP response that embedded
 complete content in every search hit.
 
 ## Query modes
 
-`query_mode` is optional and defaults to `all` for compatibility.
+`query_mode` is optional; MCP defaults to `all` for compatibility, while Connect
+`SearchInsights` defaults to `prefix` for interactive typing.
 
 - `all` uses `plainto_tsquery`; every meaningful query term must match.
 - `web` uses `websearch_to_tsquery`; callers can use uppercase `OR`, quoted
   phrases, and `-excluded` terms. Unqualified terms are combined with AND.
+- `prefix` extracts alphanumeric tokens and appends `:*` to the trailing token
+  in a sanitized `to_tsquery` so partial keys and identifiers match via the GIN
+  index without extra extensions. Queries containing explicit web syntax (quotes,
+  uppercase `OR`, or leading `-term`) delegate to `websearch_to_tsquery`.
+  Punctuation-only queries return an empty result set cleanly.
 
-The web mode intentionally does not expose PostgreSQL's lower-level tsquery
-operators. Web-search syntax is easier for humans and agents to produce and
-does not reject otherwise malformed user input with syntax errors.
+The web and prefix modes intentionally do not expose raw PostgreSQL tsquery
+operators from caller input.
+
+## Status and category filters
+
+Both MCP `insight_search` and Connect `SearchInsights` accept optional:
+
+- `statuses`: array of `active`, `archived`, and `superseded`. When omitted or
+  empty, search matches `active` insights only.
+- `categories`: array of valid categories (`fact`, `decision`, `insight`,
+  `preference`, `context`, `general`, `plan`, `analysis`). When omitted or
+  empty, search matches all categories.
 
 ## Tag modes
 

@@ -46,14 +46,18 @@ prevent identity erasure.
 A semantic no-op compares the normalized persisted fields affected by the
 request. It does not update `updated_at`, increment `revision`, or insert a
 snapshot. An optional revision precondition is checked before no-op detection.
+Passing `verify: true` with no other persisted field changes still checks
+`expected_revision`, advances `verified_at` to `now()`, and leaves `updated_at`,
+`revision`, and `insight_revisions` unchanged.
 
 A content-bearing no-op still repairs the derived `insight_links` projection in
 the mutation transaction. This preserves lazy extraction for content that
 predates link storage. A keyed `insight_write` regenerates link warnings;
-`insight_update` continues to omit warnings when persisted content is unchanged.
-Tag-only no-ops do not touch relationships. Restoring the effective state of an
-already-live insight is a no-op that still repairs links and returns warnings;
-restoring a deleted insight always creates a new live revision.
+`insight_update` continues to omit warnings when persisted content is unchanged
+and no supersession warning applies. Tag-only no-ops do not touch relationships.
+Restoring the effective state of an already-live insight is a no-op that still
+repairs links and returns warnings; restoring a deleted insight always creates a
+new live revision.
 
 ## Revision exposure
 

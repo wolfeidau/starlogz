@@ -25,11 +25,11 @@ func TestInsightListCursorRoundTrip(t *testing.T) {
 	for name, timestamp := range timestamps {
 		t.Run(name, func(t *testing.T) {
 			want := &store.InsightListCursor{UpdatedAt: timestamp, ID: uuid.New()}
-			encoded, err := encodeInsightListCursor(projectID, "postgres", want)
+			encoded, err := encodeInsightListCursor(projectID, "postgres", nil, nil, "", want)
 			require.NoError(t, err)
 			require.NotContains(t, encoded, "=")
 
-			decoded, err := decodeInsightListCursor(encoded, projectID, "postgres")
+			decoded, err := decodeInsightListCursor(encoded, projectID, "postgres", []string{store.InsightStatusActive}, nil, store.InsightKeyedAll)
 			require.NoError(t, err)
 			require.Equal(t, want, decoded)
 
@@ -44,7 +44,7 @@ func TestInsightListCursorRoundTrip(t *testing.T) {
 func TestInsightListCursorRejectsInvalidValues(t *testing.T) {
 	projectID := uuid.New()
 	cursor := &store.InsightListCursor{UpdatedAt: time.Now().UTC(), ID: uuid.New()}
-	encoded, err := encodeInsightListCursor(projectID, "go", cursor)
+	encoded, err := encodeInsightListCursor(projectID, "go", nil, nil, "", cursor)
 	require.NoError(t, err)
 	mutate := func(change func(*cursorPayload)) string {
 		t.Helper()
@@ -60,24 +60,30 @@ func TestInsightListCursorRejectsInvalidValues(t *testing.T) {
 	revision := 1
 
 	tests := map[string]struct {
-		value     string
-		projectID uuid.UUID
-		tag       string
+		value      string
+		projectID  uuid.UUID
+		tag        string
+		statuses   []string
+		categories []string
+		keyed      store.InsightKeyedFilter
 	}{
-		"malformed":       {value: "not-base64", projectID: projectID, tag: "go"},
-		"too long":        {value: strings.Repeat("a", maxCursorLength+1), projectID: projectID, tag: "go"},
-		"changed project": {value: encoded, projectID: uuid.New(), tag: "go"},
-		"changed tag":     {value: encoded, projectID: projectID, tag: "rust"},
-		"missing time":    {value: mutate(func(p *cursorPayload) { p.UpdatedAtUS = nil }), projectID: projectID, tag: "go"},
-		"wrong operation": {value: mutate(func(p *cursorPayload) { p.Kind = "insight_search" }), projectID: projectID, tag: "go"},
-		"wrong version":   {value: mutate(func(p *cursorPayload) { p.Version++ }), projectID: projectID, tag: "go"},
-		"history field":   {value: mutate(func(p *cursorPayload) { p.Revision = &revision }), projectID: projectID, tag: "go"},
-		"trailing object": {value: base64.RawURLEncoding.EncodeToString([]byte(`{"v":1}{}`)), projectID: projectID, tag: "go"},
+		"malformed":          {value: "not-base64", projectID: projectID, tag: "go"},
+		"too long":           {value: strings.Repeat("a", maxCursorLength+1), projectID: projectID, tag: "go"},
+		"changed project":    {value: encoded, projectID: uuid.New(), tag: "go"},
+		"changed tag":        {value: encoded, projectID: projectID, tag: "rust"},
+		"changed statuses":   {value: encoded, projectID: projectID, tag: "go", statuses: []string{store.InsightStatusArchived}},
+		"changed categories": {value: encoded, projectID: projectID, tag: "go", categories: []string{"plan"}},
+		"changed keyed":      {value: encoded, projectID: projectID, tag: "go", keyed: store.InsightKeyedOnly},
+		"missing time":       {value: mutate(func(p *cursorPayload) { p.UpdatedAtUS = nil }), projectID: projectID, tag: "go"},
+		"wrong operation":    {value: mutate(func(p *cursorPayload) { p.Kind = "insight_search" }), projectID: projectID, tag: "go"},
+		"wrong version":      {value: mutate(func(p *cursorPayload) { p.Version++ }), projectID: projectID, tag: "go"},
+		"history field":      {value: mutate(func(p *cursorPayload) { p.Revision = &revision }), projectID: projectID, tag: "go"},
+		"trailing object":    {value: base64.RawURLEncoding.EncodeToString([]byte(`{"v":1}{}`)), projectID: projectID, tag: "go"},
 	}
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := decodeInsightListCursor(test.value, test.projectID, test.tag)
+			_, err := decodeInsightListCursor(test.value, test.projectID, test.tag, test.statuses, test.categories, test.keyed)
 			require.ErrorIs(t, err, errInvalidCursor)
 			require.Equal(t, "invalid_cursor", err.Error())
 		})
@@ -85,7 +91,7 @@ func TestInsightListCursorRejectsInvalidValues(t *testing.T) {
 }
 
 func TestInsightListCursorEmptyValueStartsFirstPage(t *testing.T) {
-	decoded, err := decodeInsightListCursor("", uuid.New(), strings.Repeat("x", 20))
+	decoded, err := decodeInsightListCursor("", uuid.New(), strings.Repeat("x", 20), nil, nil, "")
 	require.NoError(t, err)
 	require.Nil(t, decoded)
 }
@@ -170,11 +176,11 @@ func TestInsightSearchCursorRoundTripPreservesRealRank(t *testing.T) {
 		UpdatedAt: time.Date(2026, 7, 18, 12, 34, 56, 789123000, time.UTC),
 		ID:        uuid.New(),
 	}
-	encoded, err := encodeInsightSearchCursor(projectID, "postgres query", store.SearchQueryModeAll, []string{privateTag, "go"}, store.SearchTagModeAny, []uuid.UUID{excludeB, excludeA}, want)
+	encoded, err := encodeInsightSearchCursor(projectID, "postgres query", store.SearchQueryModeAll, []string{privateTag, "go"}, store.SearchTagModeAny, []uuid.UUID{excludeB, excludeA}, []string{store.InsightStatusArchived, store.InsightStatusActive}, []string{"plan", "fact"}, want)
 	require.NoError(t, err)
 	require.NotContains(t, encoded, "=")
 
-	decoded, err := decodeInsightSearchCursor(encoded, projectID, "postgres query", store.SearchQueryModeAll, []string{"go", privateTag, privateTag}, store.SearchTagModeAny, []uuid.UUID{excludeA, excludeB, excludeA})
+	decoded, err := decodeInsightSearchCursor(encoded, projectID, "postgres query", store.SearchQueryModeAll, []string{"go", privateTag, privateTag}, store.SearchTagModeAny, []uuid.UUID{excludeA, excludeB, excludeA}, []string{store.InsightStatusActive, store.InsightStatusArchived}, []string{"fact", "plan", "plan"})
 	require.NoError(t, err)
 	require.Equal(t, math.Float32bits(want.Rank), math.Float32bits(decoded.Rank))
 	require.Equal(t, want.UpdatedAt, decoded.UpdatedAt)
@@ -193,7 +199,7 @@ func TestInsightSearchCursorRejectsInvalidValuesAndChangedFilters(t *testing.T) 
 	projectID := uuid.New()
 	excludedID := uuid.New()
 	want := &store.InsightSearchCursor{Rank: 0.25, UpdatedAt: time.Now().UTC(), ID: uuid.New()}
-	encoded, err := encodeInsightSearchCursor(projectID, "postgres", store.SearchQueryModeAll, []string{"db"}, store.SearchTagModeAll, []uuid.UUID{excludedID}, want)
+	encoded, err := encodeInsightSearchCursor(projectID, "postgres", store.SearchQueryModeAll, []string{"db"}, store.SearchTagModeAll, []uuid.UUID{excludedID}, nil, nil, want)
 	require.NoError(t, err)
 	mutate := func(change func(*cursorPayload)) string {
 		t.Helper()
@@ -219,6 +225,8 @@ func TestInsightSearchCursorRejectsInvalidValuesAndChangedFilters(t *testing.T) 
 		tags       []string
 		tagMode    store.SearchTagMode
 		excludeIDs []uuid.UUID
+		statuses   []string
+		categories []string
 	}{
 		"malformed":          {value: "not-base64", projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"db"}, tagMode: store.SearchTagModeAll, excludeIDs: []uuid.UUID{excludedID}},
 		"too long":           {value: strings.Repeat("a", maxCursorLength+1), projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"db"}, tagMode: store.SearchTagModeAll, excludeIDs: []uuid.UUID{excludedID}},
@@ -228,6 +236,8 @@ func TestInsightSearchCursorRejectsInvalidValuesAndChangedFilters(t *testing.T) 
 		"changed tags":       {value: encoded, projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"operations"}, tagMode: store.SearchTagModeAll, excludeIDs: []uuid.UUID{excludedID}},
 		"changed tag mode":   {value: encoded, projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"db"}, tagMode: store.SearchTagModeAny, excludeIDs: []uuid.UUID{excludedID}},
 		"changed exclusions": {value: encoded, projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"db"}, tagMode: store.SearchTagModeAll, excludeIDs: []uuid.UUID{uuid.New()}},
+		"changed statuses":   {value: encoded, projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"db"}, tagMode: store.SearchTagModeAll, excludeIDs: []uuid.UUID{excludedID}, statuses: []string{store.InsightStatusArchived}},
+		"changed categories": {value: encoded, projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"db"}, tagMode: store.SearchTagModeAll, excludeIDs: []uuid.UUID{excludedID}, categories: []string{"plan"}},
 		"missing rank":       {value: mutate(func(p *cursorPayload) { p.RankBits = nil }), projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"db"}, tagMode: store.SearchTagModeAll, excludeIDs: []uuid.UUID{excludedID}},
 		"nan rank":           {value: mutate(func(p *cursorPayload) { p.RankBits = bits(float32(math.NaN())) }), projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"db"}, tagMode: store.SearchTagModeAll, excludeIDs: []uuid.UUID{excludedID}},
 		"infinite rank":      {value: mutate(func(p *cursorPayload) { p.RankBits = bits(float32(math.Inf(1))) }), projectID: projectID, query: "postgres", queryMode: store.SearchQueryModeAll, tags: []string{"db"}, tagMode: store.SearchTagModeAll, excludeIDs: []uuid.UUID{excludedID}},
@@ -239,14 +249,14 @@ func TestInsightSearchCursorRejectsInvalidValuesAndChangedFilters(t *testing.T) 
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := decodeInsightSearchCursor(test.value, test.projectID, test.query, test.queryMode, test.tags, test.tagMode, test.excludeIDs)
+			_, err := decodeInsightSearchCursor(test.value, test.projectID, test.query, test.queryMode, test.tags, test.tagMode, test.excludeIDs, test.statuses, test.categories)
 			require.ErrorIs(t, err, errInvalidCursor)
 		})
 	}
 }
 
 func TestInsightSearchCursorEmptyValueStartsFirstPage(t *testing.T) {
-	decoded, err := decodeInsightSearchCursor("", uuid.New(), "postgres", store.SearchQueryModeAll, []string{"db"}, store.SearchTagModeAll, nil)
+	decoded, err := decodeInsightSearchCursor("", uuid.New(), "postgres", store.SearchQueryModeAll, []string{"db"}, store.SearchTagModeAll, nil, nil, nil)
 	require.NoError(t, err)
 	require.Nil(t, decoded)
 }
@@ -254,10 +264,10 @@ func TestInsightSearchCursorEmptyValueStartsFirstPage(t *testing.T) {
 func TestInsightSearchCursorTreatsNilAndEmptyTagsAsEquivalent(t *testing.T) {
 	projectID := uuid.New()
 	want := &store.InsightSearchCursor{Rank: 0.25, UpdatedAt: time.Date(2026, 7, 18, 12, 34, 56, 789123000, time.UTC), ID: uuid.New()}
-	encoded, err := encodeInsightSearchCursor(projectID, "postgres", store.SearchQueryModeAll, nil, store.SearchTagModeAll, nil, want)
+	encoded, err := encodeInsightSearchCursor(projectID, "postgres", store.SearchQueryModeAll, nil, store.SearchTagModeAll, nil, nil, nil, want)
 	require.NoError(t, err)
 
-	decoded, err := decodeInsightSearchCursor(encoded, projectID, "postgres", store.SearchQueryModeAll, []string{}, store.SearchTagModeAll, []uuid.UUID{})
+	decoded, err := decodeInsightSearchCursor(encoded, projectID, "postgres", store.SearchQueryModeAll, []string{}, store.SearchTagModeAll, []uuid.UUID{}, []string{store.InsightStatusActive}, []string{})
 	require.NoError(t, err)
 	require.Equal(t, want, decoded)
 }
@@ -283,6 +293,11 @@ func TestInsightSearchFilterHashPreservesEmptyExclusionCompatibility(t *testing.
 	require.Equal(
 		t,
 		base64.RawURLEncoding.EncodeToString(legacySum[:]),
-		insightSearchFilterHash(projectID, "postgres", store.SearchQueryModeAll, tags, store.SearchTagModeAny, nil),
+		insightSearchFilterHash(projectID, "postgres", store.SearchQueryModeAll, tags, store.SearchTagModeAny, nil, nil, nil),
+	)
+	require.Equal(
+		t,
+		base64.RawURLEncoding.EncodeToString(legacySum[:]),
+		insightSearchFilterHash(projectID, "postgres", store.SearchQueryModeAll, tags, store.SearchTagModeAny, nil, []string{store.InsightStatusActive}, nil),
 	)
 }

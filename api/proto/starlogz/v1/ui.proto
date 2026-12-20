@@ -106,6 +106,8 @@ message GetProjectDashboardResponse {
   // Sparse: only days with revisions, ascending, dated YYYY-MM-DD in the requested zone.
   repeated ActivityBucket recent_activity = 6;
   repeated Insight recent_insights = 7;
+  int32 archived_count = 8;
+  int32 superseded_count = 9;
 }
 
 message Insight {
@@ -119,6 +121,11 @@ message Insight {
   google.protobuf.Timestamp updated_at = 8;
   string rendered_html = 9;
   int32 revision = 10;
+  string title = 11;
+  string status = 12;
+  string superseded_by = 13;
+  google.protobuf.Timestamp verified_at = 14;
+  string snippet_html = 15;
 }
 
 message GetInsightRequest {
@@ -137,6 +144,8 @@ message InsightReference {
   string key = 4;
   string category = 5;
   google.protobuf.Timestamp updated_at = 6;
+  string title = 7;
+  string status = 8;
 }
 
 message GetInsightResponse {
@@ -168,6 +177,9 @@ message InsightRevision {
   string changed_by = 9;
   google.protobuf.Timestamp changed_at = 10;
   string rendered_html = 11;
+  string title = 12;
+  string status = 13;
+  string superseded_by = 14;
 }
 
 message ListInsightHistoryResponse {
@@ -184,6 +196,9 @@ message ListInsightsRequest {
   string tag = 2;
   int32 limit = 3;
   string cursor = 4;
+  repeated string statuses = 5;
+  repeated string categories = 6;
+  string keyed = 7;
 }
 
 message ListInsightsResponse {
@@ -197,6 +212,9 @@ message SearchInsightsRequest {
   repeated string tags = 3;
   int32 limit = 4;
   string cursor = 5;
+  string query_mode = 6;
+  repeated string statuses = 7;
+  repeated string categories = 8;
 }
 
 message SearchInsightsResponse {

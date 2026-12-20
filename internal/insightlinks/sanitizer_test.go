@@ -16,3 +16,16 @@ func TestSanitizerRejectsUnknownActionsAndExecutableContent(t *testing.T) {
 	}
 	require.Contains(t, html, ">target</a>")
 }
+
+func TestRenderSearchSnippetSanitizesAndBalancesMarks(t *testing.T) {
+	t.Parallel()
+
+	raw := "before \x1elambda\x1f <script>alert(1)</script> <mark>literal</mark> \x1etruncated…"
+	got := RenderSearchSnippet(raw)
+	require.Contains(t, got, "<mark>lambda</mark>")
+	require.Contains(t, got, "&lt;script&gt;alert(1)&lt;/script&gt;")
+	require.Contains(t, got, "&lt;mark&gt;literal&lt;/mark&gt;")
+	require.Contains(t, got, "<mark>truncated…</mark>")
+	require.NotContains(t, got, "<script>")
+	require.Empty(t, RenderSearchSnippet(""))
+}

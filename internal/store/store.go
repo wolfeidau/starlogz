@@ -40,6 +40,9 @@ const (
 	InsightStatusActive     = "active"
 	InsightStatusArchived   = "archived"
 	InsightStatusSuperseded = "superseded"
+
+	SnippetHighlightStart = "\x1e"
+	SnippetHighlightStop  = "\x1f"
 )
 
 func IsValidInsightCategory(category string) bool {
@@ -278,17 +281,18 @@ type InsightHistoryPage struct {
 }
 
 type SearchInsightsParams struct {
-	ProjectID  uuid.UUID
-	Query      string
-	QueryMode  SearchQueryMode
-	Tags       []string
-	TagMode    SearchTagMode
-	Statuses   []string // empty defaults to ["active"]
-	Categories []string // empty matches all categories
-	Limit      int
-	After      *InsightSearchCursor
-	ExcludeIDs []uuid.UUID
-	Projection InsightSearchProjection
+	ProjectID        uuid.UUID
+	Query            string
+	QueryMode        SearchQueryMode
+	Tags             []string
+	TagMode          SearchTagMode
+	Statuses         []string // empty defaults to ["active"]
+	Categories       []string // empty matches all categories
+	Limit            int
+	After            *InsightSearchCursor
+	ExcludeIDs       []uuid.UUID
+	Projection       InsightSearchProjection
+	HighlightSnippet bool
 }
 
 type InsightSearchProjection uint8
