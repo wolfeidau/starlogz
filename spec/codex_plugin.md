@@ -77,5 +77,8 @@ The repository ships the marketplace entry, plugin manifest, MCP dependency
 metadata, and explicit compound-knowledge skill. Version `0.2.0` adds
 invocation-local duplicate suppression and progressive brief discovery. Version
 `0.3.0` states the compounding goal: short search queries, correcting and
-consolidating surfaced insights before adding one, and no status records. The
-README documents installation and on-demand use during Starlogz development.
+consolidating surfaced insights before adding one, and no status records.
+Version `0.4.0` adds `plan`/`analysis` artifact guidance, lifecycle transitions
+(`archived`, `superseded`, `verify=true`), and deterministic maintenance via
+`insight_audit`. The README documents installation and on-demand use during
+Starlogz development.
