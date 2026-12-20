@@ -31,6 +31,8 @@ const (
 	// UIServiceGetProjectDashboardProcedure is the procedure name of the UIService's
 	// GetProjectDashboard RPC.
 	UIServiceGetProjectDashboardProcedure = "/starlogz.v1.UIService/GetProjectDashboard"
+	// UIServiceGetProjectAuditProcedure is the procedure name of the UIService's GetProjectAudit RPC.
+	UIServiceGetProjectAuditProcedure = "/starlogz.v1.UIService/GetProjectAudit"
 	// UIServiceListInsightsProcedure is the procedure name of the UIService's ListInsights RPC.
 	UIServiceListInsightsProcedure = "/starlogz.v1.UIService/ListInsights"
 	// UIServiceSearchInsightsProcedure is the procedure name of the UIService's SearchInsights RPC.
@@ -78,6 +80,14 @@ var (
 			StreamType:       connect.StreamTypeUnary,
 			Schema:           v1.File_starlogz_v1_ui_proto.Services().ByName("UIService").Methods().ByName("GetProjectDashboard"),
 			Procedure:        UIServiceGetProjectDashboardProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	uIServiceGetProjectAuditSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_starlogz_v1_ui_proto.Services().ByName("UIService").Methods().ByName("GetProjectAudit"),
+			Procedure:        UIServiceGetProjectAuditProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
@@ -160,6 +170,7 @@ type UIServiceClient interface {
 	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	GetProjectDashboard(context.Context, *v1.GetProjectDashboardRequest) (*v1.GetProjectDashboardResponse, error)
+	GetProjectAudit(context.Context, *v1.GetProjectAuditRequest) (*v1.GetProjectAuditResponse, error)
 	ListInsights(context.Context, *v1.ListInsightsRequest) (*v1.ListInsightsResponse, error)
 	SearchInsights(context.Context, *v1.SearchInsightsRequest) (*v1.SearchInsightsResponse, error)
 	GetInsight(context.Context, *v1.GetInsightRequest) (*v1.GetInsightResponse, error)
@@ -182,6 +193,7 @@ type UIServiceHandler interface {
 	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	GetProjectDashboard(context.Context, *v1.GetProjectDashboardRequest) (*v1.GetProjectDashboardResponse, error)
+	GetProjectAudit(context.Context, *v1.GetProjectAuditRequest) (*v1.GetProjectAuditResponse, error)
 	ListInsights(context.Context, *v1.ListInsightsRequest) (*v1.ListInsightsResponse, error)
 	SearchInsights(context.Context, *v1.SearchInsightsRequest) (*v1.SearchInsightsResponse, error)
 	GetInsight(context.Context, *v1.GetInsightRequest) (*v1.GetInsightResponse, error)
@@ -200,6 +212,7 @@ func RegisterUIServiceHandler(server *connect.Server, svc UIServiceHandler) {
 		connect.Method{Spec: uIServiceGetSessionSpec(), Handler: adapter.getSession},
 		connect.Method{Spec: uIServiceListProjectsSpec(), Handler: adapter.listProjects},
 		connect.Method{Spec: uIServiceGetProjectDashboardSpec(), Handler: adapter.getProjectDashboard},
+		connect.Method{Spec: uIServiceGetProjectAuditSpec(), Handler: adapter.getProjectAudit},
 		connect.Method{Spec: uIServiceListInsightsSpec(), Handler: adapter.listInsights},
 		connect.Method{Spec: uIServiceSearchInsightsSpec(), Handler: adapter.searchInsights},
 		connect.Method{Spec: uIServiceGetInsightSpec(), Handler: adapter.getInsight},
@@ -225,6 +238,10 @@ func (UnimplementedUIServiceHandler) ListProjects(context.Context, *v1.ListProje
 
 func (UnimplementedUIServiceHandler) GetProjectDashboard(context.Context, *v1.GetProjectDashboardRequest) (*v1.GetProjectDashboardResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "starlogz.v1.UIService.GetProjectDashboard is not implemented")
+}
+
+func (UnimplementedUIServiceHandler) GetProjectAudit(context.Context, *v1.GetProjectAuditRequest) (*v1.GetProjectAuditResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "starlogz.v1.UIService.GetProjectAudit is not implemented")
 }
 
 func (UnimplementedUIServiceHandler) ListInsights(context.Context, *v1.ListInsightsRequest) (*v1.ListInsightsResponse, error) {
@@ -286,6 +303,14 @@ func (c *uIServiceClient) ListProjects(ctx context.Context, req *v1.ListProjects
 func (c *uIServiceClient) GetProjectDashboard(ctx context.Context, req *v1.GetProjectDashboardRequest) (*v1.GetProjectDashboardResponse, error) {
 	var res v1.GetProjectDashboardResponse
 	if err := c.client.CallUnary(ctx, uIServiceGetProjectDashboardSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *uIServiceClient) GetProjectAudit(ctx context.Context, req *v1.GetProjectAuditRequest) (*v1.GetProjectAuditResponse, error) {
+	var res v1.GetProjectAuditResponse
+	if err := c.client.CallUnary(ctx, uIServiceGetProjectAuditSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -395,6 +420,18 @@ func (h uIServiceHandler) getProjectDashboard(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.GetProjectDashboard(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h uIServiceHandler) getProjectAudit(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetProjectAuditRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetProjectAudit(ctx, &req)
 	if err != nil {
 		return err
 	}

@@ -342,3 +342,149 @@ func TestUIServiceSearchPrefixSnippetsAndDashboardCounts(t *testing.T) {
 	require.Equal(t, 1, dashBody.ArchivedCount)
 	require.Equal(t, 1, dashBody.SupersededCount)
 }
+
+func TestMCPAndUIServiceProjectAudit(t *testing.T) {
+	ctx := t.Context()
+	f := newToolFixture(t)
+	user := f.makeUser(t, ctx, "audit-user")
+	otherUser := f.makeUser(t, ctx, "audit-other-user")
+
+	rawToken := "audit-browser-session"
+	now := time.Now().UTC()
+	_, err := f.store.CreateWebSession(ctx, store.WebSession{
+		TokenHash: store.HashSessionToken(rawToken), UserID: user.ID,
+		IdleExpiresAt: now.Add(time.Hour), ExpiresAt: now.Add(2 * time.Hour),
+	})
+	require.NoError(t, err)
+
+	writeSess := f.connect(t, ctx, f.tokenFor(t, user.ID, "insights:read insights:write"))
+	readSess := f.connect(t, ctx, f.tokenFor(t, user.ID, "insights:read"))
+	otherReadSess := f.connect(t, ctx, f.tokenFor(t, otherUser.ID, "insights:read"))
+
+	secretBody := "SECRET_BODY_SENTINEL_MUST_NOT_APPEAR " + strings.Repeat("details ", 250)
+	oversizedRes := callTool(t, ctx, writeSess, "insight_write", map[string]any{
+		"project":  "audit-proj",
+		"key":      "oversized-note",
+		"title":    "Oversized Note",
+		"content":  "[[insight:missing-doc]] " + secretBody,
+		"tags":     []string{"audit-proj", "solo-tag"},
+		"category": "fact",
+		"source":   "repo",
+	})
+	require.False(t, oversizedRes.IsError, "write oversized failed: %s", resultText(t, oversizedRes))
+	var oversizedOut struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resultText(t, oversizedRes)), &oversizedOut))
+
+	planRes := callTool(t, ctx, writeSess, "insight_write", map[string]any{
+		"project":  "audit-proj",
+		"key":      "old-plan",
+		"title":    "Old Active Plan",
+		"content":  "Long-running active plan.",
+		"category": "plan",
+		"source":   "agent",
+	})
+	require.False(t, planRes.IsError)
+	var planOut struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resultText(t, planRes)), &planOut))
+
+	keylessRes := callTool(t, ctx, writeSess, "insight_write", map[string]any{
+		"project":  "audit-proj",
+		"content":  "Old keyless entry.",
+		"category": "insight",
+		"source":   "agent",
+	})
+	require.False(t, keylessRes.IsError)
+	var keylessOut struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resultText(t, keylessRes)), &keylessOut))
+
+	// Backdate timestamps to trigger stale, aging plan, and old keyless findings.
+	f.execSQL(ctx, t, `UPDATE insights SET verified_at = $2 WHERE id = $1`, oversizedOut.ID, now.Add(-120*24*time.Hour))
+	f.execSQL(ctx, t, `UPDATE insights SET updated_at = $2, verified_at = $2 WHERE id = $1`, planOut.ID, now.Add(-30*24*time.Hour))
+	f.execSQL(ctx, t, `UPDATE insights SET updated_at = $2 WHERE id = $1`, keylessOut.ID, now.Add(-45*24*time.Hour))
+
+	// MCP insight_audit works with read-only scope and never leaks full content.
+	mcpRes := callTool(t, ctx, readSess, "insight_audit", map[string]any{
+		"project": "audit-proj",
+	})
+	require.False(t, mcpRes.IsError, "insight_audit failed: %s", resultText(t, mcpRes))
+	rawMCP := resultText(t, mcpRes)
+	require.NotContains(t, rawMCP, "SECRET_BODY_SENTINEL_MUST_NOT_APPEAR")
+
+	var mcpAudit struct {
+		Summary struct {
+			ActiveCount           int `json:"active_count"`
+			KeyedCount            int `json:"keyed_count"`
+			UnkeyedCount          int `json:"unkeyed_count"`
+			UnresolvedLinksTotal  int `json:"unresolved_links_total"`
+			StaleInsightsTotal    int `json:"stale_insights_total"`
+			AgingActivePlansTotal int `json:"aging_active_plans_total"`
+			ProjectSlugTagTotal   int `json:"project_slug_tag_total"`
+			SingletonTagsTotal    int `json:"singleton_tags_total"`
+			OversizedNotesTotal   int `json:"oversized_notes_total"`
+			OldKeylessTotal       int `json:"old_keyless_total"`
+		} `json:"summary"`
+		UnresolvedLinks struct {
+			Items []struct {
+				TargetKey string `json:"target_key"`
+				Reason    string `json:"reason"`
+			} `json:"items"`
+			Total     int  `json:"total"`
+			Truncated bool `json:"truncated"`
+		} `json:"unresolved_links"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(rawMCP), &mcpAudit))
+	require.Equal(t, 3, mcpAudit.Summary.ActiveCount)
+	require.Equal(t, 2, mcpAudit.Summary.KeyedCount)
+	require.Equal(t, 1, mcpAudit.Summary.UnkeyedCount)
+	require.Equal(t, 1, mcpAudit.Summary.UnresolvedLinksTotal)
+	require.Equal(t, 1, mcpAudit.Summary.StaleInsightsTotal)
+	require.Equal(t, 1, mcpAudit.Summary.AgingActivePlansTotal)
+	require.Equal(t, 1, mcpAudit.Summary.ProjectSlugTagTotal)
+	require.Equal(t, 2, mcpAudit.Summary.SingletonTagsTotal)
+	require.Equal(t, 1, mcpAudit.Summary.OversizedNotesTotal)
+	require.Equal(t, 1, mcpAudit.Summary.OldKeylessTotal)
+	require.Len(t, mcpAudit.UnresolvedLinks.Items, 1)
+	require.Equal(t, "missing-doc", mcpAudit.UnresolvedLinks.Items[0].TargetKey)
+	require.Equal(t, "missing_target", mcpAudit.UnresolvedLinks.Items[0].Reason)
+
+	// Other user cannot audit another org's project.
+	otherRes := callTool(t, ctx, otherReadSess, "insight_audit", map[string]any{
+		"project": "audit-proj",
+	})
+	require.True(t, otherRes.IsError)
+	require.Contains(t, resultText(t, otherRes), "not found")
+
+	// Connect GetProjectAudit returns matching signals and enforces bounds.
+	uiResp := f.uiRequest(t, rawToken, "/starlogz.v1.UIService/GetProjectAudit", map[string]any{
+		"project": "audit-proj",
+		"limit":   1,
+	})
+	require.Equal(t, http.StatusOK, uiResp.StatusCode)
+	var uiAudit struct {
+		Summary struct {
+			ActiveCount        int `json:"activeCount"`
+			SingletonTagsTotal int `json:"singletonTagsTotal"`
+		} `json:"summary"`
+		SingletonTags          []any `json:"singletonTags"`
+		SingletonTagsTruncated bool  `json:"singletonTagsTruncated"`
+	}
+	require.NoError(t, json.NewDecoder(uiResp.Body).Decode(&uiAudit))
+	_ = uiResp.Body.Close()
+	require.Equal(t, 3, uiAudit.Summary.ActiveCount)
+	require.Equal(t, 2, uiAudit.Summary.SingletonTagsTotal)
+	require.Len(t, uiAudit.SingletonTags, 1)
+	require.True(t, uiAudit.SingletonTagsTruncated)
+
+	badResp := f.uiRequest(t, rawToken, "/starlogz.v1.UIService/GetProjectAudit", map[string]any{
+		"project":        "audit-proj",
+		"oversizedChars": 50,
+	})
+	_ = badResp.Body.Close()
+	require.Equal(t, http.StatusBadRequest, badResp.StatusCode)
+}

@@ -238,6 +238,61 @@ func (s *uiService) GetProjectDashboard(ctx context.Context, req *starlogzv1.Get
 	}, nil
 }
 
+func resolveProtoAuditBound(value *int32, defaultVal, minVal, maxVal int, name string) (int, error) {
+	if value == nil {
+		return defaultVal, nil
+	}
+	v := int(*value)
+	if v < minVal || v > maxVal {
+		return 0, connect.Errorf(connect.CodeInvalidArgument, "%s must be between %d and %d", name, minVal, maxVal)
+	}
+	return v, nil
+}
+
+func (s *uiService) GetProjectAudit(ctx context.Context, req *starlogzv1.GetProjectAuditRequest) (*starlogzv1.GetProjectAuditResponse, error) {
+	_, _, org, err := s.resolve(ctx)
+	if err != nil {
+		return nil, err
+	}
+	staleDays, err := resolveProtoAuditBound(req.StaleDays, store.DefaultAuditStaleDays, 1, store.MaxAuditStaleDays, "stale_days")
+	if err != nil {
+		return nil, err
+	}
+	activePlanDays, err := resolveProtoAuditBound(req.ActivePlanDays, store.DefaultAuditActivePlanDays, 1, store.MaxAuditActivePlanDays, "active_plan_days")
+	if err != nil {
+		return nil, err
+	}
+	oversizedChars, err := resolveProtoAuditBound(req.OversizedChars, store.DefaultAuditOversizedChars, store.MinAuditOversizedChars, store.MaxAuditOversizedChars, "oversized_chars")
+	if err != nil {
+		return nil, err
+	}
+	oldKeylessDays, err := resolveProtoAuditBound(req.OldKeylessDays, store.DefaultAuditOldKeylessDays, 1, store.MaxAuditOldKeylessDays, "old_keyless_days")
+	if err != nil {
+		return nil, err
+	}
+	limit, err := resolveProtoAuditBound(req.Limit, store.DefaultAuditLimit, 1, store.MaxAuditLimit, "limit")
+	if err != nil {
+		return nil, err
+	}
+	project, err := s.projectBySlug(ctx, org.ID, req.GetProject())
+	if err != nil {
+		return nil, err
+	}
+	audit, err := s.store.AuditProject(ctx, store.AuditProjectParams{
+		ProjectID:      project.ID,
+		ProjectSlug:    project.Slug,
+		StaleDays:      staleDays,
+		ActivePlanDays: activePlanDays,
+		OversizedChars: oversizedChars,
+		OldKeylessDays: oldKeylessDays,
+		Limit:          limit,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(fmt.Errorf("audit project: %w", err))
+	}
+	return toProtoProjectAudit(audit), nil
+}
+
 func (s *uiService) ListInsights(ctx context.Context, req *starlogzv1.ListInsightsRequest) (*starlogzv1.ListInsightsResponse, error) {
 	_, _, org, err := s.resolve(ctx)
 	if err != nil {
@@ -717,6 +772,91 @@ func toProtoOperationsTelemetry(snapshot *operations.Snapshot) *starlogzv1.GetOp
 		}
 	}
 	return response
+}
+
+func toProtoAuditInsightRef(ref store.AuditInsightRef) *starlogzv1.AuditInsightRef {
+	out := &starlogzv1.AuditInsightRef{
+		Id:        ref.ID.String(),
+		Key:       ref.Key,
+		Title:     ref.Title,
+		Category:  ref.Category,
+		Status:    ref.Status,
+		UpdatedAt: timestamppb.New(ref.UpdatedAt),
+	}
+	if !ref.VerifiedAt.IsZero() {
+		out.VerifiedAt = timestamppb.New(ref.VerifiedAt)
+	}
+	return out
+}
+
+func toProtoAuditAgedInsights(items []store.AuditAgedInsight) []*starlogzv1.AuditAgedInsight {
+	out := make([]*starlogzv1.AuditAgedInsight, len(items))
+	for i, item := range items {
+		out[i] = &starlogzv1.AuditAgedInsight{
+			Insight: toProtoAuditInsightRef(item.Insight),
+			AgeDays: int32Count(item.AgeDays),
+		}
+	}
+	return out
+}
+
+func toProtoProjectAudit(audit *store.ProjectAudit) *starlogzv1.GetProjectAuditResponse {
+	links := make([]*starlogzv1.AuditUnresolvedLink, len(audit.UnresolvedLinks))
+	for i, item := range audit.UnresolvedLinks {
+		links[i] = &starlogzv1.AuditUnresolvedLink{
+			Source:    toProtoAuditInsightRef(item.Source),
+			TargetKey: item.TargetKey,
+			Reason:    item.Reason,
+		}
+	}
+	slugRefs := make([]*starlogzv1.AuditInsightRef, len(audit.ProjectSlugTagItems))
+	for i, ref := range audit.ProjectSlugTagItems {
+		slugRefs[i] = toProtoAuditInsightRef(ref)
+	}
+	singletons := make([]*starlogzv1.AuditSingletonTag, len(audit.SingletonTags))
+	for i, item := range audit.SingletonTags {
+		singletons[i] = &starlogzv1.AuditSingletonTag{
+			Tag:     item.Tag,
+			Insight: toProtoAuditInsightRef(item.Insight),
+		}
+	}
+	oversized := make([]*starlogzv1.AuditOversizedNote, len(audit.OversizedNotes))
+	for i, item := range audit.OversizedNotes {
+		oversized[i] = &starlogzv1.AuditOversizedNote{
+			Insight:    toProtoAuditInsightRef(item.Insight),
+			CharLength: int32Count(item.CharLength),
+		}
+	}
+	return &starlogzv1.GetProjectAuditResponse{
+		Summary: &starlogzv1.AuditProjectSummary{
+			ActiveCount:           int32Count(audit.Summary.ActiveCount),
+			ArchivedCount:         int32Count(audit.Summary.ArchivedCount),
+			SupersededCount:       int32Count(audit.Summary.SupersededCount),
+			KeyedCount:            int32Count(audit.Summary.KeyedCount),
+			UnkeyedCount:          int32Count(audit.Summary.UnkeyedCount),
+			UnresolvedLinksTotal:  int32Count(audit.Summary.UnresolvedLinksTotal),
+			StaleInsightsTotal:    int32Count(audit.Summary.StaleInsightsTotal),
+			AgingActivePlansTotal: int32Count(audit.Summary.AgingActivePlansTotal),
+			ProjectSlugTagTotal:   int32Count(audit.Summary.ProjectSlugTagTotal),
+			SingletonTagsTotal:    int32Count(audit.Summary.SingletonTagsTotal),
+			OversizedNotesTotal:   int32Count(audit.Summary.OversizedNotesTotal),
+			OldKeylessTotal:       int32Count(audit.Summary.OldKeylessTotal),
+		},
+		UnresolvedLinks:           links,
+		UnresolvedLinksTruncated:  audit.UnresolvedLinksTrunc,
+		StaleInsights:             toProtoAuditAgedInsights(audit.StaleInsights),
+		StaleInsightsTruncated:    audit.StaleInsightsTrunc,
+		AgingActivePlans:          toProtoAuditAgedInsights(audit.AgingActivePlans),
+		AgingActivePlansTruncated: audit.AgingActivePlansTrunc,
+		ProjectSlugTagInsights:    slugRefs,
+		ProjectSlugTagTruncated:   audit.ProjectSlugTagTrunc,
+		SingletonTags:             singletons,
+		SingletonTagsTruncated:    audit.SingletonTagsTrunc,
+		OversizedNotes:            oversized,
+		OversizedNotesTruncated:   audit.OversizedNotesTrunc,
+		OldKeylessInsights:        toProtoAuditAgedInsights(audit.OldKeylessInsights),
+		OldKeylessTruncated:       audit.OldKeylessTrunc,
+	}
 }
 
 func int32Count(n int) int32 {

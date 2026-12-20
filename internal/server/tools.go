@@ -134,6 +134,13 @@ func newMCPServer(version string, st store.Store, eventEmitter *wideevent.Emitte
 		InputSchema: insightUpdateSchema,
 		Annotations: mutatingTool(false, false),
 	}, trackTool(ms, wideevent.ToolInsightUpdate, ms.insightUpdate))
+	mcp.AddTool(ms.server, &mcp.Tool{
+		Name:        "insight_audit",
+		Title:       "Audit Project Insights",
+		Description: "Returns deterministic project hygiene findings without full insight content: unresolved links and supersessions, stale active records, aging active plans, tag hygiene (project-slug and singleton tags), oversized non-artifact notes, and old keyless entries.",
+		InputSchema: insightAuditSchema,
+		Annotations: readOnlyTool(),
+	}, trackTool(ms, wideevent.ToolInsightAudit, ms.insightAudit))
 	return ms
 }
 
@@ -340,6 +347,16 @@ type insightListTagsInput struct {
 	Limit     int            `json:"limit"`
 }
 
+type insightAuditInput struct {
+	Telemetry      telemetryInput `json:"telemetry"`
+	Project        string         `json:"project"`
+	StaleDays      *int           `json:"stale_days"`
+	ActivePlanDays *int           `json:"active_plan_days"`
+	OversizedChars *int           `json:"oversized_chars"`
+	OldKeylessDays *int           `json:"old_keyless_days"`
+	Limit          *int           `json:"limit"`
+}
+
 type insightUpdateInput struct {
 	Telemetry        telemetryInput `json:"telemetry"`
 	ID               string         `json:"id"`
@@ -520,6 +537,23 @@ var (
 		s.Required = []string{"id", telemetrySchemaProperty}
 		return s
 	}()
+
+	insightAuditSchema = func() *jsonschema.Schema {
+		s := addTelemetrySchema(inputSchemaFor[insightAuditInput]())
+		s.Properties[projectSchemaProperty].MinLength = new(1)
+		s.Properties["stale_days"].Minimum = new(1.0)
+		s.Properties["stale_days"].Maximum = jsonschema.Ptr(float64(store.MaxAuditStaleDays))
+		s.Properties["active_plan_days"].Minimum = new(1.0)
+		s.Properties["active_plan_days"].Maximum = jsonschema.Ptr(float64(store.MaxAuditActivePlanDays))
+		s.Properties["oversized_chars"].Minimum = jsonschema.Ptr(float64(store.MinAuditOversizedChars))
+		s.Properties["oversized_chars"].Maximum = jsonschema.Ptr(float64(store.MaxAuditOversizedChars))
+		s.Properties["old_keyless_days"].Minimum = new(1.0)
+		s.Properties["old_keyless_days"].Maximum = jsonschema.Ptr(float64(store.MaxAuditOldKeylessDays))
+		s.Properties["limit"].Minimum = new(1.0)
+		s.Properties["limit"].Maximum = jsonschema.Ptr(float64(store.MaxAuditLimit))
+		s.Required = []string{projectSchemaProperty, telemetrySchemaProperty}
+		return s
+	}()
 )
 
 func (input whoamiInput) telemetryContext() string          { return input.Telemetry.Context }
@@ -534,6 +568,7 @@ func (input insightDeleteInput) telemetryContext() string   { return input.Telem
 func (input projectListInput) telemetryContext() string     { return input.Telemetry.Context }
 func (input insightListTagsInput) telemetryContext() string { return input.Telemetry.Context }
 func (input insightUpdateInput) telemetryContext() string   { return input.Telemetry.Context }
+func (input insightAuditInput) telemetryContext() string    { return input.Telemetry.Context }
 
 func normaliseTags(tags []string) []string {
 	out := make([]string, len(tags))
@@ -1219,6 +1254,252 @@ func (ms *mcpServer) insightListTags(ctx context.Context, req *mcp.CallToolReque
 		out[i] = tagCountResponse{Name: t.Name, Count: t.Count}
 	}
 	return jsonResult(map[string]any{"tags": out})
+}
+
+type auditInsightRefResponse struct {
+	ID         string `json:"id"`
+	Key        string `json:"key,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Category   string `json:"category"`
+	Status     string `json:"status"`
+	UpdatedAt  string `json:"updated_at"`
+	VerifiedAt string `json:"verified_at"`
+}
+
+type auditUnresolvedLinkResponse struct {
+	Source    auditInsightRefResponse `json:"source"`
+	TargetKey string                  `json:"target_key"`
+	Reason    string                  `json:"reason"`
+}
+
+type auditAgedInsightResponse struct {
+	Insight auditInsightRefResponse `json:"insight"`
+	AgeDays int                     `json:"age_days"`
+}
+
+type auditOversizedNoteResponse struct {
+	Insight    auditInsightRefResponse `json:"insight"`
+	CharLength int                     `json:"char_length"`
+}
+
+type auditSingletonTagResponse struct {
+	Tag     string                  `json:"tag"`
+	Insight auditInsightRefResponse `json:"insight"`
+}
+
+type auditSectionUnresolvedLinks struct {
+	Items     []auditUnresolvedLinkResponse `json:"items"`
+	Total     int                           `json:"total"`
+	Truncated bool                          `json:"truncated"`
+}
+
+type auditSectionAgedInsights struct {
+	Items     []auditAgedInsightResponse `json:"items"`
+	Total     int                        `json:"total"`
+	Truncated bool                       `json:"truncated"`
+}
+
+type auditSectionInsightRefs struct {
+	Items     []auditInsightRefResponse `json:"items"`
+	Total     int                       `json:"total"`
+	Truncated bool                      `json:"truncated"`
+}
+
+type auditSectionSingletonTags struct {
+	Items     []auditSingletonTagResponse `json:"items"`
+	Total     int                         `json:"total"`
+	Truncated bool                        `json:"truncated"`
+}
+
+type auditSectionOversizedNotes struct {
+	Items     []auditOversizedNoteResponse `json:"items"`
+	Total     int                          `json:"total"`
+	Truncated bool                         `json:"truncated"`
+}
+
+type auditTagHygieneResponse struct {
+	ProjectSlugTag auditSectionInsightRefs   `json:"project_slug_tag"`
+	SingletonTags  auditSectionSingletonTags `json:"singleton_tags"`
+}
+
+type auditSummaryResponse struct {
+	ActiveCount           int `json:"active_count"`
+	ArchivedCount         int `json:"archived_count"`
+	SupersededCount       int `json:"superseded_count"`
+	KeyedCount            int `json:"keyed_count"`
+	UnkeyedCount          int `json:"unkeyed_count"`
+	UnresolvedLinksTotal  int `json:"unresolved_links_total"`
+	StaleInsightsTotal    int `json:"stale_insights_total"`
+	AgingActivePlansTotal int `json:"aging_active_plans_total"`
+	ProjectSlugTagTotal   int `json:"project_slug_tag_total"`
+	SingletonTagsTotal    int `json:"singleton_tags_total"`
+	OversizedNotesTotal   int `json:"oversized_notes_total"`
+	OldKeylessTotal       int `json:"old_keyless_total"`
+}
+
+type insightAuditResponse struct {
+	Summary            auditSummaryResponse        `json:"summary"`
+	UnresolvedLinks    auditSectionUnresolvedLinks `json:"unresolved_links"`
+	StaleInsights      auditSectionAgedInsights    `json:"stale_insights"`
+	AgingActivePlans   auditSectionAgedInsights    `json:"aging_active_plans"`
+	TagHygiene         auditTagHygieneResponse     `json:"tag_hygiene"`
+	OversizedNotes     auditSectionOversizedNotes  `json:"oversized_notes"`
+	OldKeylessInsights auditSectionAgedInsights    `json:"old_keyless_insights"`
+}
+
+func resolveAuditBound(value *int, defaultVal, minVal, maxVal int, name string) (int, error) {
+	if value == nil {
+		return defaultVal, nil
+	}
+	if *value < minVal || *value > maxVal {
+		return 0, fmt.Errorf("%s must be between %d and %d", name, minVal, maxVal)
+	}
+	return *value, nil
+}
+
+func (ms *mcpServer) insightAudit(ctx context.Context, req *mcp.CallToolRequest, in insightAuditInput) (*mcp.CallToolResult, any, error) {
+	ms.logger(ctx).InfoContext(ctx, "insight_audit call", slog.String("user_id", req.Extra.TokenInfo.UserID))
+	if ms.store == nil {
+		return nil, nil, fmt.Errorf("database not configured")
+	}
+	staleDays, err := resolveAuditBound(in.StaleDays, store.DefaultAuditStaleDays, 1, store.MaxAuditStaleDays, "stale_days")
+	if err != nil {
+		return nil, nil, err
+	}
+	activePlanDays, err := resolveAuditBound(in.ActivePlanDays, store.DefaultAuditActivePlanDays, 1, store.MaxAuditActivePlanDays, "active_plan_days")
+	if err != nil {
+		return nil, nil, err
+	}
+	oversizedChars, err := resolveAuditBound(in.OversizedChars, store.DefaultAuditOversizedChars, store.MinAuditOversizedChars, store.MaxAuditOversizedChars, "oversized_chars")
+	if err != nil {
+		return nil, nil, err
+	}
+	oldKeylessDays, err := resolveAuditBound(in.OldKeylessDays, store.DefaultAuditOldKeylessDays, 1, store.MaxAuditOldKeylessDays, "old_keyless_days")
+	if err != nil {
+		return nil, nil, err
+	}
+	limit, err := resolveAuditBound(in.Limit, store.DefaultAuditLimit, 1, store.MaxAuditLimit, "limit")
+	if err != nil {
+		return nil, nil, err
+	}
+	_, org, err := ms.resolveUserAndOrg(ctx, req.Extra.TokenInfo.UserID)
+	if err != nil {
+		return nil, nil, err
+	}
+	project, err := ms.store.GetProjectBySlug(ctx, org.ID, in.Project)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil, fmt.Errorf("project %q not found", in.Project)
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("get project: %w", err)
+	}
+	audit, err := ms.store.AuditProject(ctx, store.AuditProjectParams{
+		ProjectID:      project.ID,
+		ProjectSlug:    project.Slug,
+		StaleDays:      staleDays,
+		ActivePlanDays: activePlanDays,
+		OversizedChars: oversizedChars,
+		OldKeylessDays: oldKeylessDays,
+		Limit:          limit,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("audit project: %w", err)
+	}
+	returnedCount := len(audit.UnresolvedLinks) + len(audit.StaleInsights) + len(audit.AgingActivePlans) +
+		len(audit.ProjectSlugTagItems) + len(audit.SingletonTags) + len(audit.OversizedNotes) + len(audit.OldKeylessInsights)
+	result, _, err := jsonResult(toInsightAuditResponse(audit))
+	return result, toolEventMetadata{resultCount: returnedCount}, err
+}
+
+func toAuditInsightRefResponse(ref store.AuditInsightRef) auditInsightRefResponse {
+	return auditInsightRefResponse{
+		ID:         ref.ID.String(),
+		Key:        ref.Key,
+		Title:      ref.Title,
+		Category:   ref.Category,
+		Status:     ref.Status,
+		UpdatedAt:  ref.UpdatedAt.Format(time.RFC3339),
+		VerifiedAt: ref.VerifiedAt.Format(time.RFC3339),
+	}
+}
+
+func toAuditAgedInsightResponses(items []store.AuditAgedInsight) []auditAgedInsightResponse {
+	out := make([]auditAgedInsightResponse, len(items))
+	for i, item := range items {
+		out[i] = auditAgedInsightResponse{
+			Insight: toAuditInsightRefResponse(item.Insight),
+			AgeDays: item.AgeDays,
+		}
+	}
+	return out
+}
+
+func toInsightAuditResponse(audit *store.ProjectAudit) insightAuditResponse {
+	links := make([]auditUnresolvedLinkResponse, len(audit.UnresolvedLinks))
+	for i, item := range audit.UnresolvedLinks {
+		links[i] = auditUnresolvedLinkResponse{
+			Source:    toAuditInsightRefResponse(item.Source),
+			TargetKey: item.TargetKey,
+			Reason:    item.Reason,
+		}
+	}
+	slugRefs := make([]auditInsightRefResponse, len(audit.ProjectSlugTagItems))
+	for i, ref := range audit.ProjectSlugTagItems {
+		slugRefs[i] = toAuditInsightRefResponse(ref)
+	}
+	singletons := make([]auditSingletonTagResponse, len(audit.SingletonTags))
+	for i, item := range audit.SingletonTags {
+		singletons[i] = auditSingletonTagResponse{
+			Tag:     item.Tag,
+			Insight: toAuditInsightRefResponse(item.Insight),
+		}
+	}
+	oversized := make([]auditOversizedNoteResponse, len(audit.OversizedNotes))
+	for i, item := range audit.OversizedNotes {
+		oversized[i] = auditOversizedNoteResponse{
+			Insight:    toAuditInsightRefResponse(item.Insight),
+			CharLength: item.CharLength,
+		}
+	}
+	return insightAuditResponse{
+		Summary: auditSummaryResponse{
+			ActiveCount:           audit.Summary.ActiveCount,
+			ArchivedCount:         audit.Summary.ArchivedCount,
+			SupersededCount:       audit.Summary.SupersededCount,
+			KeyedCount:            audit.Summary.KeyedCount,
+			UnkeyedCount:          audit.Summary.UnkeyedCount,
+			UnresolvedLinksTotal:  audit.Summary.UnresolvedLinksTotal,
+			StaleInsightsTotal:    audit.Summary.StaleInsightsTotal,
+			AgingActivePlansTotal: audit.Summary.AgingActivePlansTotal,
+			ProjectSlugTagTotal:   audit.Summary.ProjectSlugTagTotal,
+			SingletonTagsTotal:    audit.Summary.SingletonTagsTotal,
+			OversizedNotesTotal:   audit.Summary.OversizedNotesTotal,
+			OldKeylessTotal:       audit.Summary.OldKeylessTotal,
+		},
+		UnresolvedLinks: auditSectionUnresolvedLinks{
+			Items: links, Total: audit.Summary.UnresolvedLinksTotal, Truncated: audit.UnresolvedLinksTrunc,
+		},
+		StaleInsights: auditSectionAgedInsights{
+			Items: toAuditAgedInsightResponses(audit.StaleInsights), Total: audit.Summary.StaleInsightsTotal, Truncated: audit.StaleInsightsTrunc,
+		},
+		AgingActivePlans: auditSectionAgedInsights{
+			Items: toAuditAgedInsightResponses(audit.AgingActivePlans), Total: audit.Summary.AgingActivePlansTotal, Truncated: audit.AgingActivePlansTrunc,
+		},
+		TagHygiene: auditTagHygieneResponse{
+			ProjectSlugTag: auditSectionInsightRefs{
+				Items: slugRefs, Total: audit.Summary.ProjectSlugTagTotal, Truncated: audit.ProjectSlugTagTrunc,
+			},
+			SingletonTags: auditSectionSingletonTags{
+				Items: singletons, Total: audit.Summary.SingletonTagsTotal, Truncated: audit.SingletonTagsTrunc,
+			},
+		},
+		OversizedNotes: auditSectionOversizedNotes{
+			Items: oversized, Total: audit.Summary.OversizedNotesTotal, Truncated: audit.OversizedNotesTrunc,
+		},
+		OldKeylessInsights: auditSectionAgedInsights{
+			Items: toAuditAgedInsightResponses(audit.OldKeylessInsights), Total: audit.Summary.OldKeylessTotal, Truncated: audit.OldKeylessTrunc,
+		},
+	}
 }
 
 func (ms *mcpServer) insightUpdate(ctx context.Context, req *mcp.CallToolRequest, in insightUpdateInput) (*mcp.CallToolResult, any, error) {

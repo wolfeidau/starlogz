@@ -53,6 +53,13 @@ func TestTrackToolEmitsSuccessAndFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, output)
 
+	audit := trackTool(ms, wideevent.ToolInsightAudit, func(context.Context, *mcp.CallToolRequest, whoamiInput) (*mcp.CallToolResult, any, error) {
+		return &mcp.CallToolResult{}, toolEventMetadata{resultCount: 12}, nil
+	})
+	_, output, err = audit(t.Context(), request, whoamiInput{Telemetry: telemetryInput{Context: "Recording the tool purpose to understand progress toward the caller's stated project goal and improve service analytics safely."}})
+	require.NoError(t, err)
+	require.Nil(t, output)
+
 	get := trackTool(ms, wideevent.ToolInsightGet, func(context.Context, *mcp.CallToolRequest, whoamiInput) (*mcp.CallToolResult, any, error) {
 		return &mcp.CallToolResult{}, nil, nil
 	})
@@ -76,7 +83,7 @@ func TestTrackToolEmitsSuccessAndFailure(t *testing.T) {
 	_, _, err = failure(t.Context(), request, whoamiInput{Telemetry: telemetryInput{Context: "Recording the tool purpose to understand progress toward the caller's stated project goal and improve service analytics safely."}})
 	require.EqualError(t, err, "failed")
 
-	require.Len(t, publisher.events, 7)
+	require.Len(t, publisher.events, 8)
 	for _, event := range publisher.events {
 		require.Equal(t, userID, event.UserID)
 		require.Equal(t, "test-client", event.ClientID)
@@ -93,14 +100,18 @@ func TestTrackToolEmitsSuccessAndFailure(t *testing.T) {
 		wideevent.AttributeTool:              wideevent.ToolInsightHistory,
 		wideevent.AttributeResultCountBucket: wideevent.ResultCount51To100,
 	}, publisher.events[2].Attributes)
-	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightGet}, publisher.events[3].Attributes)
-	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightRestore}, publisher.events[4].Attributes)
-	require.Equal(t, wideevent.OutcomeFailure, publisher.events[5].Outcome)
-	require.Equal(t, wideevent.ReasonFailed, publisher.events[5].Reason)
-	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightUpdate}, publisher.events[5].Attributes)
+	require.Equal(t, map[string]string{
+		wideevent.AttributeTool:              wideevent.ToolInsightAudit,
+		wideevent.AttributeResultCountBucket: wideevent.ResultCountElevenTo50,
+	}, publisher.events[3].Attributes)
+	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightGet}, publisher.events[4].Attributes)
+	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightRestore}, publisher.events[5].Attributes)
 	require.Equal(t, wideevent.OutcomeFailure, publisher.events[6].Outcome)
 	require.Equal(t, wideevent.ReasonFailed, publisher.events[6].Reason)
-	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightSearch}, publisher.events[6].Attributes)
+	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightUpdate}, publisher.events[6].Attributes)
+	require.Equal(t, wideevent.OutcomeFailure, publisher.events[7].Outcome)
+	require.Equal(t, wideevent.ReasonFailed, publisher.events[7].Reason)
+	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightSearch}, publisher.events[7].Attributes)
 }
 
 func TestValidateTelemetryContext(t *testing.T) {

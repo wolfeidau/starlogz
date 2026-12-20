@@ -20,6 +20,11 @@ export const listProjects = UIService.method.listProjects;
 export const getProjectDashboard = UIService.method.getProjectDashboard;
 
 /**
+ * @generated from rpc starlogz.v1.UIService.GetProjectAudit
+ */
+export const getProjectAudit = UIService.method.getProjectAudit;
+
+/**
  * @generated from rpc starlogz.v1.UIService.ListInsights
  */
 export const listInsights = UIService.method.listInsights;

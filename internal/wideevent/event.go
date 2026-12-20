@@ -55,6 +55,7 @@ const (
 	ToolInsightUpdate          = "insight_update"
 	ToolInsightDelete          = "insight_delete"
 	ToolInsightListTags        = "insight_list_tags"
+	ToolInsightAudit           = "insight_audit"
 )
 
 const (
@@ -285,7 +286,7 @@ var (
 	allowedTools = map[string]struct{}{
 		ToolWhoami: {}, ToolProjectEnsure: {}, ToolProjectList: {},
 		ToolInsightWrite: {}, ToolInsightGet: {}, ToolInsightHistory: {}, ToolInsightRestore: {}, ToolInsightSearch: {}, ToolInsightList: {},
-		ToolInsightUpdate: {}, ToolInsightDelete: {}, ToolInsightListTags: {},
+		ToolInsightUpdate: {}, ToolInsightDelete: {}, ToolInsightListTags: {}, ToolInsightAudit: {},
 	}
 	allowedResultCountBuckets = map[string]struct{}{
 		ResultCountZero: {}, ResultCountOneToTen: {}, ResultCountElevenTo50: {},
@@ -442,7 +443,7 @@ func validateAttributes(name Name, outcome Outcome, attributes map[string]string
 		}
 	}
 	bucket, hasBucket := attributes[AttributeResultCountBucket]
-	countedTool := tool == ToolInsightHistory || tool == ToolInsightSearch || tool == ToolInsightList
+	countedTool := tool == ToolInsightHistory || tool == ToolInsightSearch || tool == ToolInsightList || tool == ToolInsightAudit
 	if outcome == OutcomeSuccess && countedTool && !hasBucket {
 		return fmt.Errorf("result_count_bucket is required for successful %q events", tool)
 	}
