@@ -7,9 +7,11 @@ import {
   lazyRouteComponent,
   redirect,
 } from "@tanstack/react-router";
+import { HygieneRoute } from "./routes/hygiene/hygiene_route";
 import { InsightDetailRoute } from "./routes/insight_detail/detail_route";
 import { DashboardRedirect } from "./routes/insights/dashboard_redirect";
 import { InsightsRoute } from "./routes/insights/insights_route";
+import { validateListSearch } from "./routes/insights/list_filters";
 import { ProjectLayout } from "./routes/insights/project_layout";
 import { OverviewRoute } from "./routes/overview/overview_route";
 import { AppShell } from "./shell/app_shell";
@@ -70,16 +72,21 @@ const projectRoute = createRoute({
 const listRoute = createRoute({
   getParentRoute: () => projectRoute,
   id: "list",
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { q?: string; tag?: string } => ({
-    q: optionalString(search.q),
-    tag: optionalString(search.tag),
-  }),
+  validateSearch: validateListSearch,
   component: function ListPage() {
     const { project } = listRoute.useParams();
-    const { q, tag } = listRoute.useSearch();
-    return <InsightsRoute key={project} project={project} q={q} tag={tag} />;
+    const { q, tag, status, category, keyed } = listRoute.useSearch();
+    return (
+      <InsightsRoute
+        key={project}
+        project={project}
+        q={q}
+        tag={tag}
+        status={status}
+        category={category}
+        keyed={keyed}
+      />
+    );
   },
 });
 
@@ -116,6 +123,15 @@ const insightIdRoute = createRoute({
   },
 });
 
+const hygieneRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: "hygiene",
+  component: function HygienePage() {
+    const { project } = hygieneRoute.useParams();
+    return <HygieneRoute project={project} />;
+  },
+});
+
 const overviewRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "overview",
@@ -138,6 +154,7 @@ const routeTree = rootRoute.addChildren([
   dashboardIndexRoute,
   projectRoute.addChildren([
     listRoute.addChildren([listIndexRoute, insightKeyRoute, insightIdRoute]),
+    hygieneRoute,
     overviewRoute,
   ]),
   operationsRoute,

@@ -1472,6 +1472,7 @@ type SearchInsightsRequest struct {
 	QueryMode     string                 `protobuf:"bytes,6,opt,name=query_mode,json=queryMode,proto3" json:"query_mode,omitempty"`
 	Statuses      []string               `protobuf:"bytes,7,rep,name=statuses,proto3" json:"statuses,omitempty"`
 	Categories    []string               `protobuf:"bytes,8,rep,name=categories,proto3" json:"categories,omitempty"`
+	Keyed         string                 `protobuf:"bytes,9,opt,name=keyed,proto3" json:"keyed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1560,6 +1561,13 @@ func (x *SearchInsightsRequest) GetCategories() []string {
 		return x.Categories
 	}
 	return nil
+}
+
+func (x *SearchInsightsRequest) GetKeyed() string {
+	if x != nil {
+		return x.Keyed
+	}
+	return ""
 }
 
 type SearchInsightsResponse struct {
@@ -3582,7 +3590,7 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"\x14ListInsightsResponse\x120\n" +
 	"\binsights\x18\x01 \x03(\v2\x14.starlogz.v1.InsightR\binsights\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"\xe4\x01\n" +
+	"nextCursor\"\xfa\x01\n" +
 	"\x15SearchInsightsRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x12\n" +
@@ -3594,7 +3602,8 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"\bstatuses\x18\a \x03(\tR\bstatuses\x12\x1e\n" +
 	"\n" +
 	"categories\x18\b \x03(\tR\n" +
-	"categories\"k\n" +
+	"categories\x12\x14\n" +
+	"\x05keyed\x18\t \x01(\tR\x05keyed\"k\n" +
 	"\x16SearchInsightsResponse\x120\n" +
 	"\binsights\x18\x01 \x03(\v2\x14.starlogz.v1.InsightR\binsights\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +

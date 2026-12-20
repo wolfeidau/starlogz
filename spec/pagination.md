@@ -59,18 +59,19 @@ This preserves traversal for insights written at the Unix epoch or earlier.
 
 Search cursors are bound to the project, exact query, effective query mode,
 effective tag mode, a canonical tag set, the canonical `exclude_ids` set, and
-non-default canonical `statuses` and `categories` sets. Tag, exclusion, status,
-or category order and duplicates are ignored because they do not change the
-result set. Existing MCP tag lower-casing is applied before canonicalization;
-Connect retains its existing case-sensitive tag input behavior. UUID exclusions
-are parsed, deduplicated, and sorted before hashing.
+non-default canonical `statuses`, `categories`, and `keyed` filters. Tag,
+exclusion, status, or category order and duplicates are ignored because they do
+not change the result set. Existing MCP tag lower-casing is applied before
+canonicalization; Connect retains its existing case-sensitive tag input
+behavior. UUID exclusions are parsed, deduplicated, and sorted before hashing.
 
 Omitted and default filter sets (empty exclusions, empty or `["active"]`
-statuses, empty categories) preserve the earlier filter-hash encoding, so
-already-issued cursors remain valid. Continuation requires the same filters;
-changing them returns `invalid_cursor`. Callers normally start a new search
-when expanding the surfaced-ID set. `detail` is not cursor-bound because it
-changes only the response projection, not membership or ordering.
+statuses, empty categories, empty or `"all"` keyed filter) preserve the earlier
+filter-hash encoding, so already-issued cursors remain valid. Continuation
+requires the same filters; changing them returns `invalid_cursor`. Callers
+normally start a new search when expanding the surfaced-ID set. `detail` is not
+cursor-bound because it changes only the response projection, not membership or
+ordering.
 
 Search results are ordered by:
 

@@ -1,16 +1,15 @@
 import { Link } from "@tanstack/react-router";
+import type { ListSearchParams } from "./list_filters";
 import "./insights.css";
 
 export function ViewTabs({
   project,
   active,
-  q,
-  tag,
+  search,
 }: {
   project: string;
-  active: "list" | "overview";
-  q?: string;
-  tag?: string;
+  active: "list" | "hygiene" | "overview";
+  search?: ListSearchParams;
 }) {
   return (
     <nav aria-label="Project views" className="view-tabs">
@@ -20,10 +19,20 @@ export function ViewTabs({
         className="view-tab"
         data-active={active === "list"}
         params={{ project }}
-        search={{ q, tag }}
+        search={search ?? {}}
         to="/dashboard/$project"
       >
         List
+      </Link>
+      <Link
+        activeOptions={{ exact: true }}
+        aria-current={active === "hygiene" ? "page" : undefined}
+        className="view-tab"
+        data-active={active === "hygiene"}
+        params={{ project }}
+        to="/dashboard/$project/hygiene"
+      >
+        Hygiene
       </Link>
       <Link
         activeOptions={{ exact: true }}

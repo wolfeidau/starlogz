@@ -12,9 +12,19 @@ export function SummaryTiles({
   dashboard?: GetProjectDashboardResponse;
 }) {
   const total = dashboard?.totalInsights ?? 0;
+  const archived = dashboard?.archivedCount ?? 0;
+  const superseded = dashboard?.supersededCount ?? 0;
+  const hasLifecycleCounts = archived > 0 || superseded > 0;
   return (
     <p className="overview-lead">
-      <strong>{total}</strong> {total === 1 ? "insight" : "insights"}
+      <strong>{total}</strong> {hasLifecycleCounts ? "active " : ""}
+      {total === 1 ? "insight" : "insights"}
+      {archived > 0 && (
+        <span className="overview-lifecycle"> · {archived} archived</span>
+      )}
+      {superseded > 0 && (
+        <span className="overview-lifecycle"> · {superseded} superseded</span>
+      )}
     </p>
   );
 }

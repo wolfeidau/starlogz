@@ -4,6 +4,7 @@ import type { InsightRevision } from "../../../api/gen/proto/es/starlogz/v1/ui_p
 import { listInsightHistory } from "../../../api/gen/proto/es/starlogz/v1/ui-UIService_connectquery";
 import { LoadMoreButton } from "../../components/load_more_button";
 import { Pill } from "../../components/pill";
+import { StatusBadge } from "../../components/status_badge";
 import { Tag } from "../../components/tag";
 import { RenderedMarkdown } from "../../lib/markdown";
 import { formatTimestamp } from "../../lib/time";
@@ -39,6 +40,9 @@ function RevisionPreview({
           <h4 id={`revision-${revision.revision}-title`}>
             Revision {revision.revision}
           </h4>
+          {revision.title && (
+            <p className="history-preview-title">{revision.title}</p>
+          )}
         </div>
         <span className="status-label">
           {operationLabel(revision.operation)}
@@ -46,11 +50,17 @@ function RevisionPreview({
       </header>
       <div className="history-preview-metadata">
         <Pill>{revision.category}</Pill>
+        <StatusBadge status={revision.status} />
         <span>{revision.source}</span>
         <span>{formatTimestamp(revision.changedAt)}</span>
         <span>
           {revision.changedBy ? `Actor ${revision.changedBy}` : "Actor unknown"}
         </span>
+        {revision.status === "superseded" && revision.supersededBy && (
+          <span>
+            Superseded by <span className="mono">{revision.supersededBy}</span>
+          </span>
+        )}
         {revision.deletedAt && (
           <span className="history-deleted">Deleted state</span>
         )}

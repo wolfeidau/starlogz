@@ -219,6 +219,7 @@ message SearchInsightsRequest {
   string query_mode = 6;
   repeated string statuses = 7;
   repeated string categories = 8;
+  string keyed = 9;
 }
 
 message SearchInsightsResponse {

@@ -13,11 +13,17 @@ export function useDashboardInsightPages({
   activeProject,
   query,
   selectedTag,
+  statuses = [],
+  categories = [],
+  keyed = "",
 }: {
   isAuthenticated: boolean;
   activeProject: string;
   query: string;
   selectedTag: string;
+  statuses?: string[];
+  categories?: string[];
+  keyed?: string;
 }) {
   const searching = query.trim() !== "";
   const search = useInfiniteQuery(
@@ -26,6 +32,9 @@ export function useDashboardInsightPages({
       project: activeProject,
       query,
       tags: selectedTag ? [selectedTag] : [],
+      statuses,
+      categories,
+      keyed,
       limit: 100,
       cursor: "",
     },
@@ -37,7 +46,15 @@ export function useDashboardInsightPages({
   );
   const listed = useInfiniteQuery(
     listInsights,
-    { project: activeProject, tag: selectedTag, limit: 100, cursor: "" },
+    {
+      project: activeProject,
+      tag: selectedTag,
+      statuses,
+      categories,
+      keyed,
+      limit: 100,
+      cursor: "",
+    },
     {
       enabled: isAuthenticated && activeProject !== "" && !searching,
       pageParamKey: "cursor",

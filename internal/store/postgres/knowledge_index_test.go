@@ -478,6 +478,29 @@ func TestSearchAndListFiltersAndCompactList(t *testing.T) {
 	})
 	require.ErrorIs(t, err, store.ErrInvalidKeyedFilter)
 
+	// Keyed filter on SearchInsights.
+	keyedSearch, err := st.SearchInsights(ctx, store.SearchInsightsParams{
+		ProjectID: p.ID, Query: "filterneedle", QueryMode: store.SearchQueryModeAll,
+		TagMode: store.SearchTagModeAll, Keyed: store.InsightKeyedOnly, Limit: 20,
+	})
+	require.NoError(t, err)
+	require.Len(t, keyedSearch.Hits, 1)
+	require.Equal(t, activeFact.ID, keyedSearch.Hits[0].Insight.ID)
+
+	unkeyedSearch, err := st.SearchInsights(ctx, store.SearchInsightsParams{
+		ProjectID: p.ID, Query: "filterneedle", QueryMode: store.SearchQueryModeAll,
+		TagMode: store.SearchTagModeAll, Keyed: store.InsightKeyedUnkeyed, Limit: 20,
+	})
+	require.NoError(t, err)
+	require.Len(t, unkeyedSearch.Hits, 1)
+	require.Equal(t, activeKeylessPlan.ID, unkeyedSearch.Hits[0].Insight.ID)
+
+	_, err = st.SearchInsights(ctx, store.SearchInsightsParams{
+		ProjectID: p.ID, Query: "filterneedle", QueryMode: store.SearchQueryModeAll,
+		TagMode: store.SearchTagModeAll, Keyed: store.InsightKeyedFilter("invalid"), Limit: 20,
+	})
+	require.ErrorIs(t, err, store.ErrInvalidKeyedFilter)
+
 	// Compact list projections omit Content and populate bounded Snippet.
 	briefList, err := st.ListInsights(ctx, store.ListInsightsParams{
 		ProjectID: p.ID, Keyed: store.InsightKeyedOnly, Projection: store.InsightSearchProjectionBrief, Limit: 10,
