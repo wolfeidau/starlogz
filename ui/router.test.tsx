@@ -89,6 +89,15 @@ function setup({
     router.rpc(UIService.method.getProjectDashboard, () => ({
       totalInsights: 7,
     }));
+    router.rpc(UIService.method.getProjectAudit, () => ({
+      summary: {
+        activeCount: 7,
+        archivedCount: 0,
+        supersededCount: 0,
+        keyedCount: 6,
+        unkeyedCount: 1,
+      },
+    }));
     router.rpc(UIService.method.getOperationsOverview, () => ({}));
     router.rpc(UIService.method.getOperationsTelemetry, () => ({}));
   });
@@ -509,5 +518,73 @@ describe("list layout", () => {
     });
     await screen.findByRole("dialog");
     expect(pathOf(router)).toBe("/dashboard/alpha/insights/target");
+  });
+
+  test("scope presets, status, and category filters update requests and persist across drawer navigation", async () => {
+    const { router, calls } = setup({ entries: ["/dashboard/alpha"] });
+    const indexButton = await screen.findByRole("button", { name: "Index" });
+    fireEvent.click(indexButton);
+    await waitFor(() =>
+      expect(pathOf(router)).toBe("/dashboard/alpha?keyed=keyed"),
+    );
+    await waitFor(() =>
+      expect(calls.listInsights.at(-1)).toMatchObject({ keyed: "keyed" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Plans & analyses" }));
+    await waitFor(() =>
+      expect(pathOf(router)).toBe("/dashboard/alpha?category=artifacts"),
+    );
+    await waitFor(() =>
+      expect(calls.listInsights.at(-1)).toMatchObject({
+        categories: ["plan", "analysis"],
+        keyed: "",
+      }),
+    );
+
+    fireEvent.change(screen.getByLabelText("Filter by status"), {
+      target: { value: "archived" },
+    });
+    await waitFor(() =>
+      expect(pathOf(router)).toBe(
+        "/dashboard/alpha?status=archived&category=artifacts",
+      ),
+    );
+    await waitFor(() =>
+      expect(calls.listInsights.at(-1)).toMatchObject({
+        statuses: ["archived"],
+        categories: ["plan", "analysis"],
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "source" }));
+    await screen.findByRole("dialog");
+    expect(pathOf(router)).toBe(
+      "/dashboard/alpha/insights/source?status=archived&category=artifacts",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close insight detail" }),
+    );
+    await waitForElementToBeRemoved(() => screen.queryByRole("dialog"));
+    expect(pathOf(router)).toBe(
+      "/dashboard/alpha?status=archived&category=artifacts",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => expect(pathOf(router)).toBe("/dashboard/alpha"));
+  });
+
+  test("hygiene tab marks active route and renders summary", async () => {
+    setup({ entries: ["/dashboard/alpha/hygiene"] });
+    expect(
+      await screen.findByText("No hygiene issues found in this project."),
+    ).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Project views" });
+    expect(
+      within(nav)
+        .getByRole("link", { name: "Hygiene" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
   });
 });

@@ -145,6 +145,57 @@ describe("insight detail content", () => {
       value: "rendered-target",
     });
   });
+
+  test("renders title, status badge, superseded link, revision, and relationship metadata", async () => {
+    const detail = create(GetInsightResponseSchema, {
+      insight: {
+        id: "old-id",
+        key: "old-plan",
+        title: "Old migration plan",
+        content: "body",
+        tags: ["db"],
+        category: "plan",
+        source: "agent",
+        status: "superseded",
+        supersededBy: "new-plan",
+        revision: 4,
+        renderedHtml: "<p>body</p>",
+      },
+      links: [
+        {
+          targetKey: "new-plan",
+          resolved: true,
+          id: "new-id",
+          category: "plan",
+          title: "New migration plan",
+          status: "archived",
+        },
+      ],
+      linkCount: 1,
+    });
+    await renderDetail(
+      <InsightDetail
+        {...detailProps({
+          selector: { case: "key" as const, value: "old-plan" },
+          detail,
+        })}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Old migration plan",
+    });
+    expect(within(dialog).getByText("old-plan")).toBeTruthy();
+    expect(within(dialog).getByText("superseded")).toBeTruthy();
+    expect(within(dialog).getByText("Rev 4")).toBeTruthy();
+    const supersededLinks = within(dialog).getAllByRole("link", {
+      name: "new-plan",
+    });
+    expect(supersededLinks[0]?.getAttribute("href")).toBe(
+      "/dashboard/starlogz/insights/new-plan",
+    );
+    expect(within(dialog).getByText("New migration plan")).toBeTruthy();
+    expect(within(dialog).getByText("archived")).toBeTruthy();
+  });
 });
 
 describe("insight detail modal behavior", () => {

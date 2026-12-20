@@ -13,6 +13,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.overview-lifecycle {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
 .dashboard-grid {
   width: min(1440px, 100%);
   margin: 0 auto;

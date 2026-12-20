@@ -32,6 +32,8 @@
   --cat-preference: #b8416a;
   --cat-context: #7a5ab0;
   --cat-general: #6b7a8c;
+  --cat-plan: #b46918;
+  --cat-analysis: #1e709e;
   --cat: var(--cat-general);
   --focus-ring: rgb(43 122 114 / 28%);
   --overlay: rgb(15 26 38 / 42%);
@@ -88,6 +90,8 @@
     --cat-preference: #e27a9e;
     --cat-context: #a98bdb;
     --cat-general: #8a9bae;
+    --cat-plan: #e09a48;
+    --cat-analysis: #5cb0dc;
     --focus-ring: rgb(93 179 168 / 40%);
     --overlay: rgb(0 0 0 / 60%);
     --shadow-drawer: rgb(0 0 0 / 50%);

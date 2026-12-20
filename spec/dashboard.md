@@ -15,16 +15,17 @@ views in [dashboard_operations.md](dashboard_operations.md).
 | Path | View |
 |------|------|
 | `/dashboard` | Redirects (replace) to the most recently used accessible project, otherwise the first project, otherwise an empty state. |
-| `/dashboard/<project>` | Insight log (see below). Optional search params: `q` (search text) and `tag` (tag filter). |
+| `/dashboard/<project>` | Insight list (see below). Optional search params: `q` (search text), `tag` (tag filter), `status` (`archived`, `superseded`, `all`; omitted defaults to `active`), `category` (single category, comma-separated categories, or `artifacts` for `plan` + `analysis`), and `keyed` (`keyed` or `unkeyed`). |
 | `/dashboard/<project>/insights/<key>` | Insight list with the detail drawer open for that key. |
 | `/dashboard/<project>/insights/by-id/<id>` | Insight list with the detail drawer open for a keyless insight. |
+| `/dashboard/<project>/hygiene` | Deterministic project hygiene findings backed by `GetProjectAudit`; see [audit.md](audit.md). |
 | `/dashboard/<project>/overview` | Activity calendar and distributions (see below). |
 | `/admin/operations` | Operator view; see [dashboard_operations.md](dashboard_operations.md). |
 
 - Path parameters are single escaped segments, so keys containing `/`, `?`,
   `#`, or spaces round-trip.
-- `q` and `tag` are always strings, and they are preserved when the drawer
-  opens, closes, or navigates between insights.
+- `q`, `tag`, `status`, `category`, and `keyed` are always strings, and they are
+  preserved when the drawer opens, closes, or navigates between insights.
 - Search input updates `q` with replace navigation after a short debounce, so
   typing does not create history entries.
 - A project that is not in the caller's project list redirects to
@@ -68,8 +69,15 @@ The insight list is a recency-first project log.
 
 - List mode (no `q`) orders by `updated_at DESC` and groups consecutive entries
   under local-day headings: Today, Yesterday, then dated headings. Entries
-  without a valid timestamp fall under an "Unknown date" heading.
-- Search mode (non-blank `q`) keeps server relevance order and is not grouped.
+  without a valid timestamp fall under an "Unknown date" heading. Scope presets
+  (`All`, `Index` for keyed entries, `Plans & analyses`) and status/category
+  controls update the URL search params.
+- Search mode (non-blank `q`) keeps server relevance order, is not grouped, and
+  renders server-sanitized `snippet_html` (`<mark>` highlights) when present,
+  falling back to `rendered_html`.
+- Rows display `title` (when present) alongside `key`, category pill, and
+  non-active `status` badge (`archived`, `superseded`, with `superseded_by`
+  when set).
 - All displayed times use the browser's local zone and 24-hour format.
 
 ### New-since marker
@@ -123,9 +131,14 @@ Insight detail is a modal drawer on the native `<dialog>` element.
 
 - Escape closes it regardless of where focus sits, including after in-drawer
   navigation has replaced the focused element.
-- Closing it navigates to the list route with `q` and `tag` preserved.
+- Closing it navigates to the list route with `q`, `tag`, `status`, `category`,
+  and `keyed` preserved.
 - Focus returns to the list row of the insight being shown when that row is
   loaded, otherwise to the project title.
+- Detail displays `title` (when present) alongside `key`, lifecycle `status`,
+  a navigable `superseded_by` notice when superseded, `verified_at`, revision
+  number, and resolved relationship titles/statuses. History previews include
+  snapshot `title`, `status`, and `superseded_by`.
 - Detail and history are read-only; see
   [insight_revisions.md](insight_revisions.md).
 

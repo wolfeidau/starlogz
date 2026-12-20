@@ -44,6 +44,35 @@
   --cat: var(--cat-general);
 }
 
+[data-category="plan"] {
+  --cat: var(--cat-plan);
+}
+
+[data-category="analysis"] {
+  --cat: var(--cat-analysis);
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: lowercase;
+}
+
+.status-badge[data-status="archived"] {
+  background: var(--neutral-bg);
+  color: var(--neutral-ink);
+}
+
+.status-badge[data-status="superseded"] {
+  background: var(--accent-soft);
+  color: var(--tag-ink);
+}
+
 .tag {
   border-radius: 999px;
   padding: 0 9px;

@@ -1,11 +1,21 @@
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { Fragment, useEffect, useState } from "react";
 import { LoadMoreButton } from "../../components/load_more_button";
-import { useDashboardInsightPages } from "./dashboard_pagination";
 import { formatSinceLabel } from "../../lib/time";
+import { useDashboardInsightPages } from "./dashboard_pagination";
 import { InsightRow } from "./insight_row";
-import { toGroups } from "./log_groups";
 import { newSinceIndex, readLastSeen, writeLastSeen } from "./last_seen";
+import {
+  activePreset,
+  hasActiveFilters,
+  INSIGHT_CATEGORIES,
+  type ListSearchParams,
+  preserveListSearch,
+  toCategoriesArg,
+  toKeyedArg,
+  toStatusesArg,
+} from "./list_filters";
+import { toGroups } from "./log_groups";
 import { ProjectRail } from "./project_rail";
 import { SearchBox } from "./search_box";
 import { ViewTabs } from "./view_tabs";
@@ -15,19 +25,30 @@ export function InsightsRoute({
   project,
   q,
   tag,
+  status,
+  category,
+  keyed,
 }: {
   project: string;
-  q?: string;
-  tag?: string;
-}) {
+} & ListSearchParams) {
   const navigate = useNavigate();
   const query = q ?? "";
   const selectedTag = tag ?? "";
+  const listSearch = preserveListSearch({ q, tag, status, category, keyed });
+  const statuses = toStatusesArg(status);
+  const categories = toCategoriesArg(category);
+  const keyedArg = toKeyedArg(keyed);
+  const preset = activePreset({ category, keyed });
+  const filtered = hasActiveFilters(listSearch);
+
   const insightPages = useDashboardInsightPages({
     isAuthenticated: true,
     activeProject: project,
     query,
     selectedTag,
+    statuses,
+    categories,
+    keyed: keyedArg,
   });
   const insights = insightPages.insights;
   const searching = query.trim() !== "";
@@ -37,11 +58,11 @@ export function InsightsRoute({
   useEffect(() => writeLastSeen(project, new Date()), [project]);
   const sinceIndex = searching ? null : newSinceIndex(insights, lastSeen);
 
-  const setSearch = (next: { q?: string; tag?: string }) =>
+  const setSearch = (next: Partial<ListSearchParams>) =>
     void navigate({
       to: "/dashboard/$project",
       params: { project },
-      search: { q, tag, ...next },
+      search: { ...listSearch, ...next },
       replace: true,
     });
 
@@ -62,7 +83,90 @@ export function InsightsRoute({
             query={query}
             onQueryChange={(value) => setSearch({ q: value || undefined })}
           />
-          <ViewTabs project={project} active="list" q={q} tag={tag} />
+          <ViewTabs project={project} active="list" search={listSearch} />
+        </div>
+
+        <div className="filter-bar">
+          <fieldset aria-label="View scope" className="preset-group">
+            <button
+              aria-pressed={preset === "all"}
+              className="preset-button"
+              onClick={() =>
+                setSearch({ category: undefined, keyed: undefined })
+              }
+              type="button"
+            >
+              All
+            </button>
+            <button
+              aria-pressed={preset === "index"}
+              className="preset-button"
+              onClick={() => setSearch({ keyed: "keyed", category: undefined })}
+              type="button"
+            >
+              Index
+            </button>
+            <button
+              aria-pressed={preset === "artifacts"}
+              className="preset-button"
+              onClick={() =>
+                setSearch({ category: "artifacts", keyed: undefined })
+              }
+              type="button"
+            >
+              Plans &amp; analyses
+            </button>
+          </fieldset>
+
+          <div className="filter-controls">
+            <select
+              aria-label="Filter by status"
+              className="filter-select"
+              onChange={(event) =>
+                setSearch({ status: event.target.value || undefined })
+              }
+              value={status ?? ""}
+            >
+              <option value="">Active</option>
+              <option value="archived">Archived</option>
+              <option value="superseded">Superseded</option>
+              <option value="all">All statuses</option>
+            </select>
+
+            <select
+              aria-label="Filter by category"
+              className="filter-select"
+              onChange={(event) =>
+                setSearch({ category: event.target.value || undefined })
+              }
+              value={category ?? ""}
+            >
+              <option value="">All categories</option>
+              <option value="artifacts">Plans &amp; analyses</option>
+              {INSIGHT_CATEGORIES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+
+            {filtered && (
+              <button
+                className="filter-clear"
+                onClick={() =>
+                  setSearch({
+                    tag: undefined,
+                    status: undefined,
+                    category: undefined,
+                    keyed: undefined,
+                  })
+                }
+                type="button"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
         </div>
 
         <section
@@ -103,13 +207,12 @@ export function InsightsRoute({
                           insight={insight}
                           mode={searching ? "search" : "list"}
                           project={project}
-                          q={q}
-                          tag={tag}
+                          listSearch={listSearch}
                           onOpenInsight={(key) =>
                             void navigate({
                               to: "/dashboard/$project/insights/$key",
                               params: { project, key },
-                              search: { q, tag },
+                              search: listSearch,
                             })
                           }
                         />

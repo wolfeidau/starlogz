@@ -6,10 +6,12 @@ import type {
 } from "../../../api/gen/proto/es/starlogz/v1/ui_pb";
 import { Dialog } from "../../components/dialog";
 import { Pill } from "../../components/pill";
+import { StatusBadge } from "../../components/status_badge";
 import { Tag } from "../../components/tag";
 import type { InsightSelector } from "../../lib/insight_navigation";
 import { RenderedMarkdown } from "../../lib/markdown";
 import { formatTimestamp } from "../../lib/time";
+import { preserveListSearch } from "../insights/list_filters";
 import { InsightHistory } from "./insight_history";
 import "./insight_detail.css";
 
@@ -24,14 +26,14 @@ function DetailRelation({
   project: string;
   selector: InsightSelector;
 }) {
-  const { q, tag } = useSearch({ strict: false });
+  const listSearch = preserveListSearch(useSearch({ strict: false }));
   return (
     <li className="relationship-item">
       {selector.case === "key" ? (
         <Link
           to="/dashboard/$project/insights/$key"
           params={{ project, key: selector.value }}
-          search={{ q, tag }}
+          search={listSearch}
         >
           {label}
         </Link>
@@ -39,12 +41,16 @@ function DetailRelation({
         <Link
           to="/dashboard/$project/insights/by-id/$id"
           params={{ project, id: selector.value }}
-          search={{ q, tag }}
+          search={listSearch}
         >
           {label}
         </Link>
       )}
+      {reference.title && (
+        <span className="relationship-title">{reference.title}</span>
+      )}
       {reference.category && <Pill>{reference.category}</Pill>}
+      <StatusBadge status={reference.status} />
       {reference.updatedAt && (
         <span className="muted">{formatTimestamp(reference.updatedAt)}</span>
       )}
@@ -153,10 +159,12 @@ export function InsightDetail({
   onClose: () => void;
   onNavigate: (selector: InsightSelector) => void;
 }) {
+  const listSearch = preserveListSearch(useSearch({ strict: false }));
   const insight = detail?.insight;
   const shownId = insight?.id ?? (selector.case === "id" ? selector.value : "");
   const notFound =
     error instanceof ConnectError && error.code === Code.NotFound;
+  const hasTitle = Boolean(insight?.title);
 
   return (
     <Dialog
@@ -169,9 +177,17 @@ export function InsightDetail({
     >
       <div className="detail-content">
         <header className="detail-header">
-          <h2 className="mono" id="insight-detail-title">
-            {insight?.key || selector.value}
-          </h2>
+          <div className="detail-title-group">
+            <h2
+              className={hasTitle ? undefined : "mono"}
+              id="insight-detail-title"
+            >
+              {insight?.title || insight?.key || selector.value}
+            </h2>
+            {hasTitle && insight?.key && (
+              <p className="detail-key mono">{insight.key}</p>
+            )}
+          </div>
           <button
             aria-label="Close insight detail"
             className="detail-close"
@@ -197,9 +213,27 @@ export function InsightDetail({
           <>
             <div className="detail-metadata">
               <Pill>{insight.category}</Pill>
+              <StatusBadge status={insight.status} />
               <span>{insight.source}</span>
               <span>{formatTimestamp(insight.updatedAt)}</span>
+              {insight.verifiedAt && (
+                <span>Verified {formatTimestamp(insight.verifiedAt)}</span>
+              )}
+              {insight.revision > 0 && <span>Rev {insight.revision}</span>}
             </div>
+            {insight.status === "superseded" && insight.supersededBy && (
+              <p className="detail-superseded">
+                Superseded by{" "}
+                <Link
+                  className="mono"
+                  params={{ project, key: insight.supersededBy }}
+                  search={listSearch}
+                  to="/dashboard/$project/insights/$key"
+                >
+                  {insight.supersededBy}
+                </Link>
+              </p>
+            )}
             <RenderedMarkdown
               html={insight.renderedHtml}
               onOpenInsight={(key) => onNavigate({ case: "key", value: key })}
