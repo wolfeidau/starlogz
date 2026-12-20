@@ -17,6 +17,10 @@ service UIService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  rpc GetProjectAudit(GetProjectAuditRequest) returns (GetProjectAuditResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
   rpc ListInsights(ListInsightsRequest) returns (ListInsightsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -335,4 +339,77 @@ message GetOperationsTelemetryResponse {
   repeated OperationsToolAggregate tools = 10;
   repeated OperationsFlowAggregate oauth_flows = 11;
   repeated OperationsFailureAggregate oauth_failures = 12;
+}
+
+message GetProjectAuditRequest {
+  string project = 1;
+  optional int32 stale_days = 2;
+  optional int32 active_plan_days = 3;
+  optional int32 oversized_chars = 4;
+  optional int32 old_keyless_days = 5;
+  optional int32 limit = 6;
+}
+
+message AuditInsightRef {
+  string id = 1;
+  string key = 2;
+  string title = 3;
+  string category = 4;
+  string status = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  google.protobuf.Timestamp verified_at = 7;
+}
+
+message AuditUnresolvedLink {
+  AuditInsightRef source = 1;
+  string target_key = 2;
+  string reason = 3;
+}
+
+message AuditAgedInsight {
+  AuditInsightRef insight = 1;
+  int32 age_days = 2;
+}
+
+message AuditOversizedNote {
+  AuditInsightRef insight = 1;
+  int32 char_length = 2;
+}
+
+message AuditSingletonTag {
+  string tag = 1;
+  AuditInsightRef insight = 2;
+}
+
+message AuditProjectSummary {
+  int32 active_count = 1;
+  int32 archived_count = 2;
+  int32 superseded_count = 3;
+  int32 keyed_count = 4;
+  int32 unkeyed_count = 5;
+  int32 unresolved_links_total = 6;
+  int32 stale_insights_total = 7;
+  int32 aging_active_plans_total = 8;
+  int32 project_slug_tag_total = 9;
+  int32 singleton_tags_total = 10;
+  int32 oversized_notes_total = 11;
+  int32 old_keyless_total = 12;
+}
+
+message GetProjectAuditResponse {
+  AuditProjectSummary summary = 1;
+  repeated AuditUnresolvedLink unresolved_links = 2;
+  bool unresolved_links_truncated = 3;
+  repeated AuditAgedInsight stale_insights = 4;
+  bool stale_insights_truncated = 5;
+  repeated AuditAgedInsight aging_active_plans = 6;
+  bool aging_active_plans_truncated = 7;
+  repeated AuditInsightRef project_slug_tag_insights = 8;
+  bool project_slug_tag_truncated = 9;
+  repeated AuditSingletonTag singleton_tags = 10;
+  bool singleton_tags_truncated = 11;
+  repeated AuditOversizedNote oversized_notes = 12;
+  bool oversized_notes_truncated = 13;
+  repeated AuditAgedInsight old_keyless_insights = 14;
+  bool old_keyless_truncated = 15;
 }

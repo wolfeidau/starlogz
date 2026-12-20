@@ -218,6 +218,13 @@ func TestResultCountBucketValidation(t *testing.T) {
 				AttributeResultCountBucket: ResultCountOneToTen,
 			},
 		},
+		"successful audit with over-200 bucket": {
+			outcome: OutcomeSuccess,
+			attributes: map[string]string{
+				AttributeTool:              ToolInsightAudit,
+				AttributeResultCountBucket: ResultCountOver200,
+			},
+		},
 		"successful restore without bucket": {
 			outcome:    OutcomeSuccess,
 			attributes: map[string]string{AttributeTool: ToolInsightRestore},
@@ -251,7 +258,7 @@ func TestResultCountBucketValidation(t *testing.T) {
 			outcome: OutcomeSuccess,
 			attributes: map[string]string{
 				AttributeTool:              ToolInsightList,
-				AttributeResultCountBucket: "201+",
+				AttributeResultCountBucket: "500+",
 			},
 			wantError: "unsupported result_count_bucket",
 		},

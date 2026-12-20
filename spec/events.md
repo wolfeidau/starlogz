@@ -1,7 +1,7 @@
 # Wide event contract
 
 > Status: Current contract
-> Last reviewed: 2026-08-19
+> Last reviewed: 2026-12-20
 > Authority: Behavioral contract; current code, tests, and Terraform provide implementation evidence.
 
 Starlogz emits one bounded completion event for each recognized core OAuth, UI session, and MCP tool flow. These events provide operational counts and failure rates without storing server-derived user content or authentication material.
@@ -95,12 +95,12 @@ Operator revocation events contain no attributes or identity fields. Durable,
 credential-free actor and target references are stored in the same database
 transaction as the revocation.
 
-Successful `insight_history`, `insight_search`, and `insight_list` calls also
-include `result_count_bucket`. The approved buckets are `0`, `1-10`, `11-50`,
-`51-100`, and `101-200`. Failed calls omit the bucket because there is no valid
-result set. Other tools cannot include it. `insight_restore` emits only its
-bounded tool name; target and current revisions, content, keys, tags, warnings,
-and actors are not event attributes.
+Successful `insight_history`, `insight_search`, `insight_list`, and
+`insight_audit` calls also include `result_count_bucket`. The approved buckets
+are `0`, `1-10`, `11-50`, `51-100`, `101-200`, and `201+`. Failed calls omit the
+bucket because there is no valid result set. Other tools cannot include it.
+`insight_restore` emits only its bounded tool name; target and current
+revisions, content, keys, tags, warnings, and actors are not event attributes.
 
 Every MCP tool input requires a `telemetry` object with a `context` field.
 `context` explains why the call supports the user's overall goal. It contains

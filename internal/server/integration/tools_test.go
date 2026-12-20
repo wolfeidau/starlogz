@@ -965,6 +965,7 @@ func TestToolMetadata_AnnotationsAndServerInfo(t *testing.T) {
 		"insight_search":    {true, false, false},
 		"insight_list":      {true, false, false},
 		"insight_list_tags": {true, false, false},
+		"insight_audit":     {true, false, false},
 		"project_ensure":    {false, false, true},
 		"insight_write":     {false, false, false},
 		"insight_update":    {false, false, false},
@@ -1149,6 +1150,20 @@ func TestToolInputSchemas_AdvertiseValidationHints(t *testing.T) {
 	require.ElementsMatch(t, []string{"id"}, schemaRequired(t, insightUpdate))
 	requireSchemaNumber(t, 1, schemaProperty(t, insightUpdate, "id")["minLength"])
 	require.Equal(t, "uuid", schemaProperty(t, insightUpdate, "id")["format"])
+
+	insightAudit := inputSchemaMap(t, list.Tools, "insight_audit")
+	require.ElementsMatch(t, []string{"project"}, schemaRequired(t, insightAudit))
+	requireSchemaNumber(t, 1, schemaProperty(t, insightAudit, "project")["minLength"])
+	requireSchemaNumber(t, 1, schemaProperty(t, insightAudit, "stale_days")["minimum"])
+	requireSchemaNumber(t, store.MaxAuditStaleDays, schemaProperty(t, insightAudit, "stale_days")["maximum"])
+	requireSchemaNumber(t, 1, schemaProperty(t, insightAudit, "active_plan_days")["minimum"])
+	requireSchemaNumber(t, store.MaxAuditActivePlanDays, schemaProperty(t, insightAudit, "active_plan_days")["maximum"])
+	requireSchemaNumber(t, store.MinAuditOversizedChars, schemaProperty(t, insightAudit, "oversized_chars")["minimum"])
+	requireSchemaNumber(t, store.MaxAuditOversizedChars, schemaProperty(t, insightAudit, "oversized_chars")["maximum"])
+	requireSchemaNumber(t, 1, schemaProperty(t, insightAudit, "old_keyless_days")["minimum"])
+	requireSchemaNumber(t, store.MaxAuditOldKeylessDays, schemaProperty(t, insightAudit, "old_keyless_days")["maximum"])
+	requireSchemaNumber(t, 1, schemaProperty(t, insightAudit, "limit")["minimum"])
+	requireSchemaNumber(t, store.MaxAuditLimit, schemaProperty(t, insightAudit, "limit")["maximum"])
 }
 
 func TestWhoamiRejectsInvalidTelemetry(t *testing.T) {

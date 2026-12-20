@@ -43,6 +43,22 @@ const (
 
 	SnippetHighlightStart = "\x1e"
 	SnippetHighlightStop  = "\x1f"
+
+	DefaultAuditStaleDays      = 90
+	MaxAuditStaleDays          = 3650
+	DefaultAuditActivePlanDays = 14
+	MaxAuditActivePlanDays     = 365
+	DefaultAuditOversizedChars = 1500
+	MinAuditOversizedChars     = 200
+	MaxAuditOversizedChars     = 50000
+	DefaultAuditOldKeylessDays = 30
+	MaxAuditOldKeylessDays     = 3650
+	DefaultAuditLimit          = 20
+	MaxAuditLimit              = 100
+
+	AuditLinkReasonMissingTarget         = "missing_target"
+	AuditLinkReasonMissingSupersedingKey = "missing_superseding_key"
+	AuditLinkReasonInactiveSuperseding   = "inactive_superseding_key"
 )
 
 func IsValidInsightCategory(category string) bool {
@@ -122,6 +138,7 @@ type Store interface {
 	ListInsights(ctx context.Context, p ListInsightsParams) (*InsightPage, error)
 	ListTags(ctx context.Context, projectID uuid.UUID, limit int) ([]TagCount, error)
 	GetProjectDashboard(ctx context.Context, projectID uuid.UUID, loc *time.Location) (*ProjectDashboard, error)
+	AuditProject(ctx context.Context, p AuditProjectParams) (*ProjectAudit, error)
 	GetOperationsOverview(ctx context.Context, limit int) (*OperationsOverview, error)
 
 	SaveClient(ctx context.Context, c OAuthClient) error
@@ -458,6 +475,80 @@ type ProjectDashboard struct {
 	TopTags         []CountBucket
 	RecentActivity  []ActivityBucket
 	RecentInsights  []*Insight
+}
+
+type AuditProjectParams struct {
+	ProjectID      uuid.UUID
+	ProjectSlug    string
+	StaleDays      int
+	ActivePlanDays int
+	OversizedChars int
+	OldKeylessDays int
+	Limit          int
+}
+
+type AuditInsightRef struct {
+	ID         uuid.UUID
+	Key        string
+	Title      string
+	Category   string
+	Status     string
+	UpdatedAt  time.Time
+	VerifiedAt time.Time
+}
+
+type AuditUnresolvedLink struct {
+	Source    AuditInsightRef
+	TargetKey string
+	Reason    string
+}
+
+type AuditAgedInsight struct {
+	Insight AuditInsightRef
+	AgeDays int
+}
+
+type AuditOversizedNote struct {
+	Insight    AuditInsightRef
+	CharLength int
+}
+
+type AuditSingletonTag struct {
+	Tag     string
+	Insight AuditInsightRef
+}
+
+type AuditProjectSummary struct {
+	ActiveCount           int
+	ArchivedCount         int
+	SupersededCount       int
+	KeyedCount            int
+	UnkeyedCount          int
+	UnresolvedLinksTotal  int
+	StaleInsightsTotal    int
+	AgingActivePlansTotal int
+	ProjectSlugTagTotal   int
+	SingletonTagsTotal    int
+	OversizedNotesTotal   int
+	OldKeylessTotal       int
+}
+
+type ProjectAudit struct {
+	Summary               AuditProjectSummary
+	UnresolvedLinks       []AuditUnresolvedLink
+	UnresolvedLinksTrunc  bool
+	StaleInsights         []AuditAgedInsight
+	StaleInsightsTrunc    bool
+	AgingActivePlans      []AuditAgedInsight
+	AgingActivePlansTrunc bool
+	ProjectSlugTagItems   []AuditInsightRef
+	ProjectSlugTagTrunc   bool
+	SingletonTags         []AuditSingletonTag
+	SingletonTagsTrunc    bool
+	OversizedNotes        []AuditOversizedNote
+	OversizedNotesTrunc   bool
+	OldKeylessInsights    []AuditAgedInsight
+	OldKeylessTrunc       bool
 }
 
 // OperationsOverview contains credential-free service-wide operational data.

@@ -25,7 +25,7 @@ internal/server/                  HTTP mux, MCP tool handlers, health endpoint
 internal/server/public/           generated dashboard assets embedded in the server binary
 internal/store/                   store interface + types (Insight, WriteInsightParams, …)
 internal/store/postgres/          PostgreSQL implementation + migration runner
-internal/store/postgres/migrations/  embedded SQL migration files (1–19)
+internal/store/postgres/migrations/  embedded SQL migration files (1–34)
 internal/telemetry/               OTel init (traces + metrics via OTLP gRPC)
 spec/                             current contracts and implemented decision records
 ui/                               React dashboard source and generated Connect clients
@@ -40,14 +40,18 @@ The core entity is `Insight` (`internal/store/store.go`):
 |------------|----------|-----------------------------------------------------------------|
 | `id`       | UUID     | Primary key (uuidv7)                                            |
 | `project_id` | UUID   | FK → projects                                                   |
-| `key`      | text     | Optional stable identifier; unique per project among live rows. Omit for append-only log entries; supply a key to upsert (each write overwrites the previous value in-place). |
-| `content`  | text     | The insight body                                                |
-| `tags`     | text[]   | GIN-indexed for filtering                                       |
-| `category` | text     | Required on write: `fact`, `decision`, `insight`, `preference`, `context`, `general` |
+| `key`      | text     | Optional stable identifier; unique per project among non-deleted rows across all statuses. Omit for append-only log entries; supply a key to upsert (each write overwrites the previous value in-place). |
+| `title`    | text     | Optional display title (max 200 chars), indexed at FTS weight A alongside separator-tokenized `key`. |
+| `content`  | text     | The insight body (FTS weight C). |
+| `tags`     | text[]   | GIN-indexed for filtering (FTS weight B). |
+| `category` | text     | Required on write: `fact`, `decision`, `insight`, `preference`, `context`, `general`, `plan`, `analysis` |
 | `source`   | text     | Required on write: `user`, `repo`, `agent`, `command`                    |
+| `status`   | text     | Lifecycle state: `active` (default), `archived`, `superseded`. |
+| `superseded_by` | text | Optional target key in the same project (valid only when `status=superseded`). |
 | `created_by` | UUID   | FK → users                                                      |
 | `created_at` | timestamptz | |
 | `updated_at` | timestamptz | |
+| `verified_at` | timestamptz | Freshness timestamp; updated on create/content change/restore/verify, excluded from `insight_revisions`. |
 | `revision` | integer | Positive optimistic-concurrency value; starts at 1 and increments on accepted state changes. |
 | `deleted_at` | timestamptz | NULL = live; set on soft-delete                             |
 
@@ -66,15 +70,16 @@ All tools require `insights:read`. Write tools also require `insights:write`.
 | `whoami`           | any           | Returns user ID and token scopes |
 | `project_ensure`   | `insights:read`  | Creates a project if missing; returns it either way |
 | `project_list`     | `insights:read`  | Lists projects in the caller's personal org |
-| `insight_write`    | `insights:write` | Writes an insight; auto-creates project. Requires `category` and `source`. With `key`, upserts in-place — suited for single authoritative values (e.g. `preferred-language`). Without `key`, appends a new row — suited for logs, decisions, and observations. Accepts optional `expected_revision`; returns revision and link warnings. |
-| `insight_get`      | `insights:read`  | Gets one insight by ID or key with bounded outgoing links and backlinks. |
+| `insight_write`    | `insights:write` | Writes an insight; auto-creates project. Requires `category` (including `plan` and `analysis`) and `source`. Accepts optional `key`, `title`, `status`, `superseded_by`, `verify`, and `expected_revision`; returns revision, status, `verified_at`, and link/supersession warnings. |
+| `insight_get`      | `insights:read`  | Gets one non-deleted insight by ID or key with bounded outgoing links and backlinks (including resolved target/source `title` and `status`). |
 | `insight_history`  | `insights:read`  | Lists immutable revisions for an insight by ID, including soft-deleted insights, with opaque cursor continuation. |
-| `insight_restore`  | `insights:write` | Restores an earlier snapshot as a new live revision. Requires `expected_revision`; returns revision and link warnings. |
-| `insight_search`   | `insights:read`  | Full-text search over live insights by `rank DESC, updated_at DESC, id DESC`. Returns bounded `standard` or `brief` snippets and metadata; use `insight_get` for full content. Optional `exclude_ids` suppresses up to 100 surfaced UUIDs before ranking and limiting. `query_mode=all` requires all terms; `query_mode=web` supports `OR`, quoted phrases, and exclusions. `tag_mode=all\|any` controls tag matching. Modes default to `all`; opaque cursor continuation is optional and bound to the canonical exclusion set. |
-| `insight_list`     | `insights:read`  | Lists live insights by `updated_at DESC, id DESC`. Optional tag filter and opaque cursor continuation. |
-| `insight_update`   | `insights:write` | Updates content and/or tags of an existing insight. Accepts optional `expected_revision`; content changes return link warnings and tag-only updates omit them. |
+| `insight_restore`  | `insights:write` | Restores an earlier snapshot (including `title`, `status`, and `superseded_by`) as a new live revision and refreshes `verified_at`. Requires `expected_revision`; returns revision and link/supersession warnings. |
+| `insight_search`   | `insights:read`  | Weighted, length-normalized full-text search over non-deleted insights by `rank DESC, updated_at DESC, id DESC`. Defaults to `status=active`; supports `statuses`, `categories`, `tags`, `tag_mode=all\|any`, `query_mode=all\|web\|prefix`, `detail=standard\|brief`, `exclude_ids` (up to 100 UUIDs), and opaque cursor continuation. |
+| `insight_list`     | `insights:read`  | Lists non-deleted insights by `updated_at DESC, id DESC`. Defaults to `status=active`; supports `tag`, `statuses`, `categories`, `keyed=all\|keyed\|unkeyed`, `detail=full\|standard\|brief`, and opaque cursor continuation. |
+| `insight_update`   | `insights:write` | Updates `content`, `tags`, `title`, `category`, `status`, `superseded_by`, and/or marks verified (`verify=true` without creating a revision when no other fields change). Accepts optional `expected_revision`; content changes return all warnings, unchanged-content updates return only supersession warnings when applicable. |
 | `insight_delete`   | `insights:write` | Soft-deletes an insight. Accepts optional `expected_revision` and returns the deletion revision. |
-| `insight_list_tags`| `insights:read`  | Returns tags ordered by usage frequency |
+| `insight_list_tags`| `insights:read`  | Returns tags for `active` insights ordered by usage frequency. |
+| `insight_audit`    | `insights:read`  | Returns deterministic, bounded, content-free project hygiene findings (unresolved links/supersessions, stale active items, aging active plans, tag hygiene, oversized non-artifact notes, old keyless entries). |
 
 Tools advertise titles and annotations: read-only tools set `readOnlyHint`, only `insight_delete` is destructive, and none are open-world. The server sends usage instructions on initialize.
 

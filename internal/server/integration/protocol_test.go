@@ -19,6 +19,7 @@ func TestProtocolVersions(t *testing.T) {
 	wantTools := []string{
 		"whoami", "project_list", "project_ensure", "insight_write", "insight_get", "insight_history",
 		"insight_restore", "insight_search", "insight_list", "insight_update", "insight_delete", "insight_list_tags",
+		"insight_audit",
 	}
 
 	f := newToolFixture(t)
