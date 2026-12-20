@@ -128,6 +128,20 @@ claude mcp add --transport http starlogz https://your-starlogz.example/mcp
 
 The plugin is an optional Claude Code workflow, not a runtime dependency of the Starlogz server. Repository instructions, specifications, and source remain authoritative when stored memory is stale.
 
+### Use Starlogz with Antigravity
+
+The same `compound-knowledge` skill (`v0.4.0`) is packaged as a native Antigravity plugin under `plugins/starlogz-antigravity/`.
+
+Install it globally so `compound-knowledge` is available across all projects:
+
+```bash
+cp -R plugins/starlogz-antigravity ~/.gemini/config/plugins/starlogz
+```
+
+Configure your Starlogz deployment (`https://your-starlogz.example/mcp`, Streamable HTTP) in Antigravity's MCP Servers settings (or `~/.gemini/config/mcp_config.json`).
+
+The plugin is an optional Antigravity workflow, not a runtime dependency of the Starlogz server. Repository instructions, specifications, and source remain authoritative when stored memory is stale.
+
 ## Configuration
 
 All configuration is via environment variables.
@@ -370,7 +384,7 @@ Error events are forwarded to Sentry when `SENTRY_DSN` is set. Only `Error`-leve
 
 ## Built with AI
 
-This project is built with AI-assisted development workflows using tools including [OpenAI Codex](https://developers.openai.com/codex/), [Claude Code](https://claude.ai/code), and [Cursor](https://cursor.com). Starlogz also provides persistent project memory to Codex and Claude Code through the optional `compound-knowledge` plugin described above.
+This project is built with AI-assisted development workflows using tools including [OpenAI Codex](https://developers.openai.com/codex/), [Claude Code](https://claude.ai/code), [Antigravity](https://antigravity.google/), and [Cursor](https://cursor.com). Starlogz also provides persistent project memory to Codex, Claude Code, and Antigravity through the optional `compound-knowledge` plugins described above.
 
 ## License
 
