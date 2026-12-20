@@ -1885,26 +1885,35 @@ func (s *Store) SearchInsights(ctx context.Context, p store.SearchInsightsParams
 	args = append(args, p.Limit+1)
 	query += fmt.Sprintf(" ORDER BY ranking.rank DESC, updated_at DESC, id DESC LIMIT $%d\n)", len(args))
 	compact := p.Projection != store.InsightSearchProjectionFull
+	includeSnippet := compact || p.HighlightSnippet
 	snippetMaxBytes := store.MaxInsightSearchSnippetBytes
 	headlineOptions := `MaxFragments=1, MaxWords=40, MinWords=15, StartSel="", StopSel=""`
 	if p.Projection == store.InsightSearchProjectionBrief {
 		snippetMaxBytes = store.MaxInsightSearchBriefSnippetBytes
 		headlineOptions = `MaxFragments=1, MaxWords=20, MinWords=8, StartSel="", StopSel=""`
+	} else if p.HighlightSnippet {
+		headlineOptions = "MaxFragments=1, MaxWords=40, MinWords=15, StartSel=" + store.SnippetHighlightStart + ", StopSel=" + store.SnippetHighlightStop
 	}
 	args = append(args, compact)
 	compactParam := len(args)
+	args = append(args, includeSnippet)
+	includeSnippetParam := len(args)
 	args = append(args, headlineOptions)
 	headlineOptionsParam := len(args)
+	snippetSource := "content"
+	if p.HighlightSnippet {
+		snippetSource = "translate(content, chr(30) || chr(31), '')"
+	}
 	query += fmt.Sprintf(`
 		SELECT id, project_id, key, title,
 			CASE WHEN $%d THEN '' ELSE content END,
 			tags, category, source, status, superseded_by,
 			created_by, created_at, updated_at, verified_at, revision,
-			CASE WHEN $%d THEN ts_headline('english', content, search_query.query, $%d) ELSE '' END,
+			CASE WHEN $%d THEN ts_headline('english', %s, search_query.query, $%d) ELSE '' END,
 			rank
 		FROM ranked
 		CROSS JOIN search_query
-		ORDER BY rank DESC, updated_at DESC, id DESC`, compactParam, compactParam, headlineOptionsParam)
+		ORDER BY rank DESC, updated_at DESC, id DESC`, compactParam, includeSnippetParam, snippetSource, headlineOptionsParam)
 
 	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {

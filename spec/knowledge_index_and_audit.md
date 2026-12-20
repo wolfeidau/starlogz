@@ -2,7 +2,7 @@
 
 > Status: Accepted (in progress)
 > Last reviewed: 2026-12-20
-> Authority: Accepted design in progress; Slice 1 (schema and store) is implemented and reflected in current contracts ([search.md](search.md), [insight_revisions.md](insight_revisions.md), [dashboard.md](dashboard.md)), while Slices 2-3 remain pending.
+> Authority: Accepted design in progress; Slices 1-2 (schema, store, MCP/Connect APIs) are implemented and reflected in current contracts ([search.md](search.md), [pagination.md](pagination.md), [insight_revisions.md](insight_revisions.md), [insight_links.md](insight_links.md), [dashboard.md](dashboard.md)), while Slice 3 remains pending.
 
 ## Problem
 
@@ -176,7 +176,7 @@ Each bounded list includes its exact `total` count and a `truncated` boolean, ma
 Each slice is independently deployable, passes `mise run check` and `go test ./...`, and updates affected current contracts in the same change per [spec/README.md](README.md):
 
 1. Schema and store foundations (implemented): migrations 32-34 (`category` expansion, `title`, `status`, `superseded_by`, `verified_at`, revision snapshot columns, weighted `search_vector`, concurrent indexes), store types and SQL, Postgres integration tests, and current-contract updates in [search.md](search.md), [insight_revisions.md](insight_revisions.md), and [dashboard.md](dashboard.md).
-2. Search, list, and mutation API uplift (pending): `query_mode=prefix`, `statuses`/`categories`/`keyed` filters, cursor binding, `verify: true`, `insight_list` compact projections, Connect proto updates (`bun run proto:generate`), sanitized `snippet_html`, and contract updates in [search.md](search.md), [pagination.md](pagination.md), [insight_links.md](insight_links.md), and [insight_revisions.md](insight_revisions.md).
+2. Search, list, and mutation API uplift (implemented): `query_mode=prefix`, `statuses`/`categories`/`keyed` filters, cursor binding, `verify: true`, `insight_list` compact projections, Connect proto updates (`bun run proto:generate`), sanitized `snippet_html`, and contract updates in [search.md](search.md), [pagination.md](pagination.md), [insight_links.md](insight_links.md), [insight_revisions.md](insight_revisions.md), and [dashboard.md](dashboard.md).
 3. Deterministic audit (pending): Postgres `AuditProject` store query, MCP `insight_audit` tool, Connect `GetProjectAudit` RPC, wide-event constants, integration tests, and current-contract + [AGENTS.md](../AGENTS.md) updates.
 4. Decision condensation (pending): once Slices 1-3 land, condense this document into an `Implemented decision`.
 

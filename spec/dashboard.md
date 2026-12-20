@@ -103,7 +103,14 @@ caller's previous visit from older ones.
 - The view also shows category, source, and top-tag distributions. Overview
   totals, distributions, recent insights, and `ListTags` count live `active`
   insights only (excluding `archived`, `superseded`, and soft-deleted rows),
-  while `recent_activity` continues counting every revision operation.
+  while `GetProjectDashboardResponse` also reports `archived_count` and
+  `superseded_count`, and `recent_activity` continues counting every revision
+  operation.
+- Connect `SearchInsights` defaults to `query_mode = prefix` (overridable via
+  `query_mode`), supports `statuses` (default `active`) and `categories`
+  filters, and returns sanitized `snippet_html` (allowing only `<mark>` tags)
+  alongside `rendered_html`. Connect `ListInsights` supports `statuses`,
+  `categories`, and `keyed` filters.
 
 ## Headings
 

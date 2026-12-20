@@ -67,7 +67,7 @@ func newMCPServer(version string, st store.Store, eventEmitter *wideevent.Emitte
 	mcp.AddTool(ms.server, &mcp.Tool{
 		Name:        "insight_write",
 		Title:       "Write Insight",
-		Description: "Writes an insight to a project. Auto-creates the project if needed. Supply a key to upsert by stable identifier and expected_revision for optimistic concurrency. Requires category and source.",
+		Description: "Writes an insight to a project. Auto-creates the project if needed. Supply a key to upsert by stable identifier and expected_revision for optimistic concurrency. Requires category (including plan and analysis) and source; accepts optional title, status (active, archived, superseded), superseded_by, and verify.",
 		InputSchema: insightWriteSchema,
 		Annotations: mutatingTool(false, false),
 	}, trackTool(ms, wideevent.ToolInsightWrite, ms.insightWrite))
@@ -95,14 +95,14 @@ func newMCPServer(version string, st store.Store, eventEmitter *wideevent.Emitte
 	mcp.AddTool(ms.server, &mcp.Tool{
 		Name:        "insight_search",
 		Title:       "Search Insights",
-		Description: "Full-text search over live insights in a project. Returns bounded snippets and metadata; use insight_get for full content. Use detail=brief for progressive discovery and exclude_ids to omit insights already surfaced in the current recall. query_mode=all requires every term, so use 2-4 distinctive terms. query_mode=web supports explicit OR, quoted phrases, and -excluded terms. tag_mode controls whether all or any supplied tags must match. Results are ordered by relevance and support opaque cursor continuation.",
+		Description: "Full-text search over live insights in a project (weighted key/title, tags, content). Returns bounded snippets and metadata; use insight_get for full content. Defaults to status=active; supply statuses or categories to broaden or narrow recall. query_mode=all requires every term, query_mode=web supports OR/phrases/-exclusions, and query_mode=prefix matches partial trailing terms. Supports detail=brief, exclude_ids, tag_mode, and opaque cursor continuation.",
 		InputSchema: insightSearchSchema,
 		Annotations: readOnlyTool(),
 	}, trackTool(ms, wideevent.ToolInsightSearch, ms.insightSearch))
 	mcp.AddTool(ms.server, &mcp.Tool{
 		Name:        "insight_list",
 		Title:       "List Insights",
-		Description: "Lists live insights in a project, newest first. Optionally filter by a single tag or continue with an opaque cursor.",
+		Description: "Lists live insights in a project, newest first. Defaults to status=active; optionally filter by tag, statuses, categories, or keyed (all, keyed, unkeyed), select detail (full, standard, brief), or continue with an opaque cursor.",
 		InputSchema: insightListSchema,
 		Annotations: readOnlyTool(),
 	}, trackTool(ms, wideevent.ToolInsightList, ms.insightList))
@@ -130,7 +130,7 @@ func newMCPServer(version string, st store.Store, eventEmitter *wideevent.Emitte
 	mcp.AddTool(ms.server, &mcp.Tool{
 		Name:        "insight_update",
 		Title:       "Update Insight",
-		Description: "Updates the content and/or tags of an existing insight. Supply only the fields you want to change and expected_revision for optimistic concurrency.",
+		Description: "Updates fields (content, tags, title, category, status, superseded_by) of an existing insight and/or marks it verified (verify=true without creating a revision when no other fields change). Supply expected_revision for optimistic concurrency.",
 		InputSchema: insightUpdateSchema,
 		Annotations: mutatingTool(false, false),
 	}, trackTool(ms, wideevent.ToolInsightUpdate, ms.insightUpdate))
@@ -263,9 +263,13 @@ type insightWriteInput struct {
 	Project          string         `json:"project"`
 	Content          string         `json:"content"`
 	Key              string         `json:"key"`
+	Title            *string        `json:"title"`
 	Tags             []string       `json:"tags"`
 	Category         string         `json:"category"`
 	Source           string         `json:"source"`
+	Status           string         `json:"status"`
+	SupersededBy     *string        `json:"superseded_by"`
+	Verify           bool           `json:"verify"`
 	ExpectedRevision *int           `json:"expected_revision"`
 }
 
@@ -276,6 +280,8 @@ type insightSearchInput struct {
 	QueryMode  string         `json:"query_mode"`
 	Tags       []string       `json:"tags"`
 	TagMode    string         `json:"tag_mode"`
+	Statuses   []string       `json:"statuses"`
+	Categories []string       `json:"categories"`
 	Limit      int            `json:"limit"`
 	Cursor     string         `json:"cursor"`
 	ExcludeIDs []string       `json:"exclude_ids"`
@@ -307,11 +313,15 @@ type insightRestoreInput struct {
 }
 
 type insightListInput struct {
-	Telemetry telemetryInput `json:"telemetry"`
-	Project   string         `json:"project"`
-	Tag       string         `json:"tag"`
-	Limit     int            `json:"limit"`
-	Cursor    string         `json:"cursor"`
+	Telemetry  telemetryInput `json:"telemetry"`
+	Project    string         `json:"project"`
+	Tag        string         `json:"tag"`
+	Statuses   []string       `json:"statuses"`
+	Categories []string       `json:"categories"`
+	Keyed      string         `json:"keyed"`
+	Detail     string         `json:"detail"`
+	Limit      int            `json:"limit"`
+	Cursor     string         `json:"cursor"`
 }
 
 type insightDeleteInput struct {
@@ -333,8 +343,13 @@ type insightListTagsInput struct {
 type insightUpdateInput struct {
 	Telemetry        telemetryInput `json:"telemetry"`
 	ID               string         `json:"id"`
+	Title            *string        `json:"title"`
 	Content          string         `json:"content"`
 	Tags             []string       `json:"tags"`
+	Category         string         `json:"category"`
+	Status           string         `json:"status"`
+	SupersededBy     *string        `json:"superseded_by"`
+	Verify           bool           `json:"verify"`
 	ExpectedRevision *int           `json:"expected_revision"`
 }
 
@@ -373,9 +388,13 @@ const (
 	uuidSchemaFormat         = "uuid"
 	searchDetailStandard     = "standard"
 	searchDetailBrief        = "brief"
+	listDetailFull           = "full"
 )
 
 var (
+	insightCategoriesEnum = []any{"fact", "decision", "insight", "preference", "context", "general", "plan", "analysis"}
+	insightStatusesEnum   = []any{store.InsightStatusActive, store.InsightStatusArchived, store.InsightStatusSuperseded}
+
 	whoamiSchema        = addTelemetrySchema(inputSchemaFor[whoamiInput]())
 	projectListSchema   = addTelemetrySchema(inputSchemaFor[projectListInput]())
 	projectEnsureSchema = func() *jsonschema.Schema {
@@ -389,8 +408,10 @@ var (
 		s := addTelemetrySchema(inputSchemaFor[insightWriteInput]())
 		s.Properties[projectSchemaProperty].MinLength = new(1)
 		s.Properties["content"].MinLength = new(1)
-		s.Properties["category"].Enum = []any{"fact", "decision", "insight", "preference", "context", "general"}
+		s.Properties["title"].MaxLength = jsonschema.Ptr(store.MaxInsightTitleChars)
+		s.Properties["category"].Enum = insightCategoriesEnum
 		s.Properties["source"].Enum = []any{"user", "repo", "agent", "command"}
+		s.Properties["status"].Enum = insightStatusesEnum
 		s.Properties["expected_revision"].Minimum = new(0.0)
 		s.Properties["expected_revision"].Maximum = jsonschema.Ptr(float64(store.MaxInsightRevision))
 		s.Required = []string{projectSchemaProperty, "content", "category", "source", telemetrySchemaProperty}
@@ -442,8 +463,10 @@ var (
 		s := addTelemetrySchema(inputSchemaFor[insightSearchInput]())
 		s.Properties[projectSchemaProperty].MinLength = new(1)
 		s.Properties["query"].MinLength = new(1)
-		s.Properties["query_mode"].Enum = []any{"all", "web"}
+		s.Properties["query_mode"].Enum = []any{"all", "web", "prefix"}
 		s.Properties["tag_mode"].Enum = []any{"all", "any"}
+		s.Properties["statuses"].Items.Enum = insightStatusesEnum
+		s.Properties["categories"].Items.Enum = insightCategoriesEnum
 		s.Properties["limit"].Minimum = new(0.0)
 		s.Properties["limit"].Maximum = new(100.0)
 		s.Properties["exclude_ids"].MaxItems = jsonschema.Ptr(store.MaxInsightSearchExcludeIDs)
@@ -456,6 +479,10 @@ var (
 	insightListSchema = func() *jsonschema.Schema {
 		s := addTelemetrySchema(inputSchemaFor[insightListInput]())
 		s.Properties[projectSchemaProperty].MinLength = new(1)
+		s.Properties["statuses"].Items.Enum = insightStatusesEnum
+		s.Properties["categories"].Items.Enum = insightCategoriesEnum
+		s.Properties["keyed"].Enum = []any{string(store.InsightKeyedAll), string(store.InsightKeyedOnly), string(store.InsightKeyedUnkeyed)}
+		s.Properties["detail"].Enum = []any{listDetailFull, searchDetailStandard, searchDetailBrief}
 		s.Properties["limit"].Minimum = new(0.0)
 		s.Properties["limit"].Maximum = new(200.0)
 		s.Required = []string{projectSchemaProperty, telemetrySchemaProperty}
@@ -485,6 +512,9 @@ var (
 		s := addTelemetrySchema(inputSchemaFor[insightUpdateInput]())
 		s.Properties["id"].MinLength = new(1)
 		s.Properties["id"].Format = uuidSchemaFormat
+		s.Properties["title"].MaxLength = jsonschema.Ptr(store.MaxInsightTitleChars)
+		s.Properties["category"].Enum = insightCategoriesEnum
+		s.Properties["status"].Enum = insightStatusesEnum
 		s.Properties["expected_revision"].Minimum = new(1.0)
 		s.Properties["expected_revision"].Maximum = jsonschema.Ptr(float64(store.MaxInsightRevision))
 		s.Required = []string{"id", telemetrySchemaProperty}
@@ -536,24 +566,33 @@ type tagCountResponse struct {
 type insightResponse struct {
 	ID           string                        `json:"id"`
 	Key          string                        `json:"key,omitempty"`
-	Content      string                        `json:"content"`
+	Title        string                        `json:"title,omitempty"`
+	Content      string                        `json:"content,omitempty"`
+	Snippet      string                        `json:"snippet,omitempty"`
 	Tags         []string                      `json:"tags"`
 	Category     string                        `json:"category"`
 	Source       string                        `json:"source"`
+	Status       string                        `json:"status"`
+	SupersededBy string                        `json:"superseded_by,omitempty"`
 	UpdatedAt    string                        `json:"updated_at"`
+	VerifiedAt   string                        `json:"verified_at"`
 	Revision     int                           `json:"revision"`
 	LinkWarnings *[]insightLinkWarningResponse `json:"warnings,omitempty"`
 }
 
 type insightSearchHitResponse struct {
-	ID        string   `json:"id"`
-	Key       string   `json:"key,omitempty"`
-	Snippet   string   `json:"snippet"`
-	Tags      []string `json:"tags"`
-	Category  string   `json:"category"`
-	Source    string   `json:"source"`
-	UpdatedAt string   `json:"updated_at"`
-	Revision  int      `json:"revision"`
+	ID           string   `json:"id"`
+	Key          string   `json:"key,omitempty"`
+	Title        string   `json:"title,omitempty"`
+	Snippet      string   `json:"snippet"`
+	Tags         []string `json:"tags"`
+	Category     string   `json:"category"`
+	Source       string   `json:"source"`
+	Status       string   `json:"status"`
+	SupersededBy string   `json:"superseded_by,omitempty"`
+	UpdatedAt    string   `json:"updated_at"`
+	VerifiedAt   string   `json:"verified_at"`
+	Revision     int      `json:"revision"`
 }
 
 type insightLinkWarningResponse struct {
@@ -562,16 +601,19 @@ type insightLinkWarningResponse struct {
 }
 
 type insightRevisionResponse struct {
-	Revision  int      `json:"revision"`
-	Operation string   `json:"operation"`
-	Key       string   `json:"key,omitempty"`
-	Content   string   `json:"content"`
-	Tags      []string `json:"tags"`
-	Category  string   `json:"category"`
-	Source    string   `json:"source"`
-	DeletedAt string   `json:"deleted_at,omitempty"`
-	ChangedBy string   `json:"changed_by,omitempty"`
-	ChangedAt string   `json:"changed_at"`
+	Revision     int      `json:"revision"`
+	Operation    string   `json:"operation"`
+	Key          string   `json:"key,omitempty"`
+	Title        string   `json:"title,omitempty"`
+	Content      string   `json:"content"`
+	Tags         []string `json:"tags"`
+	Category     string   `json:"category"`
+	Source       string   `json:"source"`
+	Status       string   `json:"status"`
+	SupersededBy string   `json:"superseded_by,omitempty"`
+	DeletedAt    string   `json:"deleted_at,omitempty"`
+	ChangedBy    string   `json:"changed_by,omitempty"`
+	ChangedAt    string   `json:"changed_at"`
 }
 
 type insightHistoryResponse struct {
@@ -587,14 +629,18 @@ type insightLinkResponse struct {
 	TargetKey string `json:"target_key"`
 	Resolved  bool   `json:"resolved"`
 	ID        string `json:"id,omitempty"`
+	Title     string `json:"title,omitempty"`
 	Category  string `json:"category,omitempty"`
+	Status    string `json:"status,omitempty"`
 	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
 type insightBacklinkResponse struct {
 	ID        string `json:"id"`
 	Key       string `json:"key,omitempty"`
+	Title     string `json:"title,omitempty"`
 	Category  string `json:"category"`
+	Status    string `json:"status"`
 	UpdatedAt string `json:"updated_at"`
 }
 
@@ -675,10 +721,14 @@ func (ms *mcpServer) insightWrite(ctx context.Context, req *mcp.CallToolRequest,
 	insight, err := ms.store.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID:        project.ID,
 		Key:              in.Key,
+		Title:            in.Title,
 		Content:          in.Content,
 		Tags:             tags,
 		Category:         in.Category,
 		Source:           in.Source,
+		Status:           in.Status,
+		SupersededBy:     in.SupersededBy,
+		Verify:           in.Verify,
 		CreatedBy:        user.ID,
 		ExpectedRevision: in.ExpectedRevision,
 	})
@@ -689,12 +739,21 @@ func (ms *mcpServer) insightWrite(ctx context.Context, req *mcp.CallToolRequest,
 		return nil, nil, fmt.Errorf("write insight: %w", err)
 	}
 	warnings := toInsightLinkWarningResponses(insight.LinkWarnings)
-	return jsonResult(map[string]any{
+	resp := map[string]any{
 		"id":                   insight.ID.String(),
 		"updated":              !insight.CreatedAt.Equal(insight.UpdatedAt),
+		"status":               insight.Status,
+		"verified_at":          insight.VerifiedAt.Format(time.RFC3339),
 		revisionResultProperty: insight.Revision,
 		"warnings":             warnings,
-	})
+	}
+	if insight.Title != "" {
+		resp["title"] = insight.Title
+	}
+	if insight.SupersededBy != "" {
+		resp["superseded_by"] = insight.SupersededBy
+	}
+	return jsonResult(resp)
 }
 
 func (ms *mcpServer) insightGet(ctx context.Context, req *mcp.CallToolRequest, in insightGetInput) (*mcp.CallToolResult, any, error) {
@@ -749,24 +808,23 @@ func toInsightGetResponse(detail *store.InsightDetail) insightGetResponse {
 		links[i] = insightLinkResponse{TargetKey: link.TargetKey, Resolved: link.Resolved}
 		if link.Resolved {
 			links[i].ID = link.ID.String()
+			links[i].Title = link.Title
 			links[i].Category = link.Category
+			links[i].Status = link.Status
 			links[i].UpdatedAt = link.UpdatedAt.Format(time.RFC3339)
 		}
 	}
 	backlinks := make([]insightBacklinkResponse, len(detail.Backlinks))
 	for i, backlink := range detail.Backlinks {
 		backlinks[i] = insightBacklinkResponse{
-			ID: backlink.ID.String(), Key: backlink.Key, Category: backlink.Category,
+			ID: backlink.ID.String(), Key: backlink.Key, Title: backlink.Title,
+			Category: backlink.Category, Status: backlink.Status,
 			UpdatedAt: backlink.UpdatedAt.Format(time.RFC3339),
 		}
 	}
 	return insightGetResponse{
-		Insight: insightResponse{
-			ID: insight.ID.String(), Key: insight.Key, Content: insight.Content, Tags: insight.Tags,
-			Category: insight.Category, Source: insight.Source, UpdatedAt: insight.UpdatedAt.Format(time.RFC3339),
-			Revision: insight.Revision,
-		},
-		Links: links, Backlinks: backlinks, LinkCount: detail.LinkCount, BacklinkCount: detail.BacklinkCount,
+		Insight: toInsightResponse(insight),
+		Links:   links, Backlinks: backlinks, LinkCount: detail.LinkCount, BacklinkCount: detail.BacklinkCount,
 		LinksTruncated: detail.LinksTruncated, BacklinksTruncated: detail.BacklinksTruncated,
 	}
 }
@@ -875,9 +933,10 @@ func toInsightHistoryResponse(page *store.InsightHistoryPage) insightHistoryResp
 	revisions := make([]insightRevisionResponse, len(page.Revisions))
 	for i, revision := range page.Revisions {
 		revisions[i] = insightRevisionResponse{
-			Revision: revision.Revision, Operation: revision.Operation, Key: revision.Key,
+			Revision: revision.Revision, Operation: revision.Operation, Key: revision.Key, Title: revision.Title,
 			Content: revision.Content, Tags: revision.Tags, Category: revision.Category,
-			Source: revision.Source, ChangedAt: revision.ChangedAt.Format(time.RFC3339Nano),
+			Source: revision.Source, Status: revision.Status, SupersededBy: revision.SupersededBy,
+			ChangedAt: revision.ChangedAt.Format(time.RFC3339Nano),
 		}
 		if revision.DeletedAt != nil {
 			revisions[i].DeletedAt = revision.DeletedAt.Format(time.RFC3339Nano)
@@ -925,30 +984,42 @@ func (ms *mcpServer) insightSearch(ctx context.Context, req *mcp.CallToolRequest
 		limit = 20
 	}
 	queryMode := store.SearchQueryMode(in.QueryMode)
-	if queryMode == "" {
+	switch queryMode {
+	case "":
 		queryMode = store.SearchQueryModeAll
+	case store.SearchQueryModeAll, store.SearchQueryModeWeb, store.SearchQueryModePrefix:
+	default:
+		return nil, nil, errors.New("query_mode must be all, web, or prefix")
 	}
 	tagMode := store.SearchTagMode(in.TagMode)
 	if tagMode == "" {
 		tagMode = store.SearchTagModeAll
 	}
+	statuses, err := parseInsightStatuses(in.Statuses)
+	if err != nil {
+		return nil, nil, err
+	}
+	categories, err := parseInsightCategories(in.Categories)
+	if err != nil {
+		return nil, nil, err
+	}
 	query := in.Query
 	tags := canonicalSearchTags(normaliseTags(in.Tags))
-	after, err := decodeInsightSearchCursor(in.Cursor, project.ID, query, queryMode, tags, tagMode, excludeIDs)
+	after, err := decodeInsightSearchCursor(in.Cursor, project.ID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories)
 	if err != nil {
 		return nil, nil, errInvalidCursor
 	}
 	page, err := ms.store.SearchInsights(ctx, store.SearchInsightsParams{
 		ProjectID: project.ID, Query: query, QueryMode: queryMode,
-		Tags: tags, TagMode: tagMode, Limit: limit, After: after,
-		ExcludeIDs: excludeIDs, Projection: projection,
+		Tags: tags, TagMode: tagMode, Statuses: statuses, Categories: categories,
+		Limit: limit, After: after, ExcludeIDs: excludeIDs, Projection: projection,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("search insights: %w", err)
 	}
 	output := map[string]any{"insights": toInsightSearchHitResponses(page.Hits)}
 	if page.NextCursor != nil {
-		nextCursor, err := encodeInsightSearchCursor(project.ID, query, queryMode, tags, tagMode, excludeIDs, page.NextCursor)
+		nextCursor, err := encodeInsightSearchCursor(project.ID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories, page.NextCursor)
 		if err != nil {
 			return nil, nil, fmt.Errorf("encode next cursor: %w", err)
 		}
@@ -958,9 +1029,66 @@ func (ms *mcpServer) insightSearch(ctx context.Context, req *mcp.CallToolRequest
 	return result, toolEventMetadata{resultCount: len(page.Hits)}, err
 }
 
+func parseInsightStatuses(values []string) ([]string, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	for _, value := range values {
+		if !store.IsValidInsightStatus(value) {
+			return nil, store.ErrInvalidInsightStatus
+		}
+	}
+	return canonicalStringSet(values), nil
+}
+
+func parseInsightCategories(values []string) ([]string, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	for _, value := range values {
+		if !store.IsValidInsightCategory(value) {
+			return nil, store.ErrInvalidInsightCategory
+		}
+	}
+	return canonicalStringSet(values), nil
+}
+
+func parseInsightKeyedFilter(value string) (store.InsightKeyedFilter, error) {
+	switch store.InsightKeyedFilter(value) {
+	case "", store.InsightKeyedAll:
+		return store.InsightKeyedAll, nil
+	case store.InsightKeyedOnly, store.InsightKeyedUnkeyed:
+		return store.InsightKeyedFilter(value), nil
+	default:
+		return "", store.ErrInvalidKeyedFilter
+	}
+}
+
 func (ms *mcpServer) insightList(ctx context.Context, req *mcp.CallToolRequest, in insightListInput) (*mcp.CallToolResult, any, error) {
 	if ms.store == nil {
 		return nil, nil, fmt.Errorf("database not configured")
+	}
+	statuses, err := parseInsightStatuses(in.Statuses)
+	if err != nil {
+		return nil, nil, err
+	}
+	categories, err := parseInsightCategories(in.Categories)
+	if err != nil {
+		return nil, nil, err
+	}
+	keyed, err := parseInsightKeyedFilter(in.Keyed)
+	if err != nil {
+		return nil, nil, err
+	}
+	projection := store.InsightSearchProjectionFull
+	switch in.Detail {
+	case "", listDetailFull:
+	case searchDetailStandard:
+		projection = store.InsightSearchProjectionStandard
+	case searchDetailBrief:
+		projection = store.InsightSearchProjectionBrief
+	default:
+		return nil, nil, errors.New("detail must be full, standard, or brief")
 	}
 	_, org, err := ms.resolveUserAndOrg(ctx, req.Extra.TokenInfo.UserID)
 	if err != nil {
@@ -977,17 +1105,20 @@ func (ms *mcpServer) insightList(ctx context.Context, req *mcp.CallToolRequest, 
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	after, err := decodeInsightListCursor(in.Cursor, project.ID, in.Tag)
+	after, err := decodeInsightListCursor(in.Cursor, project.ID, in.Tag, statuses, categories, keyed)
 	if err != nil {
 		return nil, nil, errInvalidCursor
 	}
-	page, err := ms.store.ListInsights(ctx, store.ListInsightsParams{ProjectID: project.ID, Tag: in.Tag, Limit: limit, After: after})
+	page, err := ms.store.ListInsights(ctx, store.ListInsightsParams{
+		ProjectID: project.ID, Tag: in.Tag, Statuses: statuses, Categories: categories,
+		Keyed: keyed, Projection: projection, Limit: limit, After: after,
+	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("list insights: %w", err)
 	}
 	output := map[string]any{"insights": toInsightResponses(page.Insights)}
 	if page.NextCursor != nil {
-		nextCursor, err := encodeInsightListCursor(project.ID, in.Tag, page.NextCursor)
+		nextCursor, err := encodeInsightListCursor(project.ID, in.Tag, statuses, categories, keyed, page.NextCursor)
 		if err != nil {
 			return nil, nil, fmt.Errorf("encode next cursor: %w", err)
 		}
@@ -1113,8 +1244,13 @@ func (ms *mcpServer) insightUpdate(ctx context.Context, req *mcp.CallToolRequest
 	insight, err := ms.store.UpdateInsight(ctx, store.UpdateInsightParams{
 		OrgID:            org.ID,
 		InsightID:        insightID,
+		Title:            in.Title,
 		Content:          in.Content,
 		Tags:             tags,
+		Category:         in.Category,
+		Status:           in.Status,
+		SupersededBy:     in.SupersededBy,
+		Verify:           in.Verify,
 		ChangedBy:        user.ID,
 		ExpectedRevision: in.ExpectedRevision,
 	})
@@ -1127,21 +1263,25 @@ func (ms *mcpServer) insightUpdate(ctx context.Context, req *mcp.CallToolRequest
 	if err != nil {
 		return nil, nil, fmt.Errorf("update insight: %w", err)
 	}
-	response := insightResponse{
-		ID:        insight.ID.String(),
-		Key:       insight.Key,
-		Content:   insight.Content,
-		Tags:      insight.Tags,
-		Category:  insight.Category,
-		Source:    insight.Source,
-		UpdatedAt: insight.UpdatedAt.Format(time.RFC3339),
-		Revision:  insight.Revision,
-	}
+	response := toInsightResponse(insight)
 	if insight.ContentChanged {
 		warnings := toInsightLinkWarningResponses(insight.LinkWarnings)
 		response.LinkWarnings = &warnings
+	} else if superseding := supersedingWarnings(insight.LinkWarnings); len(superseding) > 0 {
+		warnings := toInsightLinkWarningResponses(superseding)
+		response.LinkWarnings = &warnings
 	}
 	return jsonResult(response)
+}
+
+func supersedingWarnings(warnings []store.InsightLinkWarning) []store.InsightLinkWarning {
+	var out []store.InsightLinkWarning
+	for _, w := range warnings {
+		if w.Code == store.InsightWarningUnresolvedSuperseding || w.Code == store.InsightWarningInactiveSuperseding {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 func requireScope(req *mcp.CallToolRequest, scope string) error {
@@ -1169,19 +1309,28 @@ func (ms *mcpServer) resolveUserAndOrg(ctx context.Context, userIDStr string) (*
 	return user, org, nil
 }
 
+func toInsightResponse(f *store.Insight) insightResponse {
+	return insightResponse{
+		ID:           f.ID.String(),
+		Key:          f.Key,
+		Title:        f.Title,
+		Content:      f.Content,
+		Snippet:      f.Snippet,
+		Tags:         f.Tags,
+		Category:     f.Category,
+		Source:       f.Source,
+		Status:       f.Status,
+		SupersededBy: f.SupersededBy,
+		UpdatedAt:    f.UpdatedAt.Format(time.RFC3339),
+		VerifiedAt:   f.VerifiedAt.Format(time.RFC3339),
+		Revision:     f.Revision,
+	}
+}
+
 func toInsightResponses(insights []*store.Insight) []insightResponse {
 	out := make([]insightResponse, len(insights))
 	for i, f := range insights {
-		out[i] = insightResponse{
-			ID:        f.ID.String(),
-			Key:       f.Key,
-			Content:   f.Content,
-			Tags:      f.Tags,
-			Category:  f.Category,
-			Source:    f.Source,
-			UpdatedAt: f.UpdatedAt.Format(time.RFC3339),
-			Revision:  f.Revision,
-		}
+		out[i] = toInsightResponse(f)
 	}
 	return out
 }
@@ -1191,14 +1340,18 @@ func toInsightSearchHitResponses(hits []*store.InsightSearchHit) []insightSearch
 	for i, hit := range hits {
 		insight := hit.Insight
 		out[i] = insightSearchHitResponse{
-			ID:        insight.ID.String(),
-			Key:       insight.Key,
-			Snippet:   hit.Snippet,
-			Tags:      insight.Tags,
-			Category:  insight.Category,
-			Source:    insight.Source,
-			UpdatedAt: insight.UpdatedAt.Format(time.RFC3339),
-			Revision:  insight.Revision,
+			ID:           insight.ID.String(),
+			Key:          insight.Key,
+			Title:        insight.Title,
+			Snippet:      hit.Snippet,
+			Tags:         insight.Tags,
+			Category:     insight.Category,
+			Source:       insight.Source,
+			Status:       insight.Status,
+			SupersededBy: insight.SupersededBy,
+			UpdatedAt:    insight.UpdatedAt.Format(time.RFC3339),
+			VerifiedAt:   insight.VerifiedAt.Format(time.RFC3339),
+			Revision:     insight.Revision,
 		}
 	}
 	return out

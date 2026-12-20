@@ -471,10 +471,12 @@ type GetProjectDashboardResponse struct {
 	SourceCounts   []*CountBucket         `protobuf:"bytes,4,rep,name=source_counts,json=sourceCounts,proto3" json:"source_counts,omitempty"`
 	TopTags        []*CountBucket         `protobuf:"bytes,5,rep,name=top_tags,json=topTags,proto3" json:"top_tags,omitempty"`
 	// Sparse: only days with revisions, ascending, dated YYYY-MM-DD in the requested zone.
-	RecentActivity []*ActivityBucket `protobuf:"bytes,6,rep,name=recent_activity,json=recentActivity,proto3" json:"recent_activity,omitempty"`
-	RecentInsights []*Insight        `protobuf:"bytes,7,rep,name=recent_insights,json=recentInsights,proto3" json:"recent_insights,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	RecentActivity  []*ActivityBucket `protobuf:"bytes,6,rep,name=recent_activity,json=recentActivity,proto3" json:"recent_activity,omitempty"`
+	RecentInsights  []*Insight        `protobuf:"bytes,7,rep,name=recent_insights,json=recentInsights,proto3" json:"recent_insights,omitempty"`
+	ArchivedCount   int32             `protobuf:"varint,8,opt,name=archived_count,json=archivedCount,proto3" json:"archived_count,omitempty"`
+	SupersededCount int32             `protobuf:"varint,9,opt,name=superseded_count,json=supersededCount,proto3" json:"superseded_count,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *GetProjectDashboardResponse) Reset() {
@@ -556,6 +558,20 @@ func (x *GetProjectDashboardResponse) GetRecentInsights() []*Insight {
 	return nil
 }
 
+func (x *GetProjectDashboardResponse) GetArchivedCount() int32 {
+	if x != nil {
+		return x.ArchivedCount
+	}
+	return 0
+}
+
+func (x *GetProjectDashboardResponse) GetSupersededCount() int32 {
+	if x != nil {
+		return x.SupersededCount
+	}
+	return 0
+}
+
 type Insight struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -568,6 +584,11 @@ type Insight struct {
 	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	RenderedHtml  string                 `protobuf:"bytes,9,opt,name=rendered_html,json=renderedHtml,proto3" json:"rendered_html,omitempty"`
 	Revision      int32                  `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
+	Title         string                 `protobuf:"bytes,11,opt,name=title,proto3" json:"title,omitempty"`
+	Status        string                 `protobuf:"bytes,12,opt,name=status,proto3" json:"status,omitempty"`
+	SupersededBy  string                 `protobuf:"bytes,13,opt,name=superseded_by,json=supersededBy,proto3" json:"superseded_by,omitempty"`
+	VerifiedAt    *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=verified_at,json=verifiedAt,proto3" json:"verified_at,omitempty"`
+	SnippetHtml   string                 `protobuf:"bytes,15,opt,name=snippet_html,json=snippetHtml,proto3" json:"snippet_html,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -670,6 +691,41 @@ func (x *Insight) GetRevision() int32 {
 		return x.Revision
 	}
 	return 0
+}
+
+func (x *Insight) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *Insight) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *Insight) GetSupersededBy() string {
+	if x != nil {
+		return x.SupersededBy
+	}
+	return ""
+}
+
+func (x *Insight) GetVerifiedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.VerifiedAt
+	}
+	return nil
+}
+
+func (x *Insight) GetSnippetHtml() string {
+	if x != nil {
+		return x.SnippetHtml
+	}
+	return ""
 }
 
 type GetInsightRequest struct {
@@ -778,6 +834,8 @@ type InsightReference struct {
 	Key           string                 `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`
 	Category      string                 `protobuf:"bytes,5,opt,name=category,proto3" json:"category,omitempty"`
 	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Title         string                 `protobuf:"bytes,7,opt,name=title,proto3" json:"title,omitempty"`
+	Status        string                 `protobuf:"bytes,8,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -852,6 +910,20 @@ func (x *InsightReference) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *InsightReference) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *InsightReference) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
 }
 
 type GetInsightResponse struct {
@@ -1027,6 +1099,9 @@ type InsightRevision struct {
 	ChangedBy     string                 `protobuf:"bytes,9,opt,name=changed_by,json=changedBy,proto3" json:"changed_by,omitempty"`
 	ChangedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=changed_at,json=changedAt,proto3" json:"changed_at,omitempty"`
 	RenderedHtml  string                 `protobuf:"bytes,11,opt,name=rendered_html,json=renderedHtml,proto3" json:"rendered_html,omitempty"`
+	Title         string                 `protobuf:"bytes,12,opt,name=title,proto3" json:"title,omitempty"`
+	Status        string                 `protobuf:"bytes,13,opt,name=status,proto3" json:"status,omitempty"`
+	SupersededBy  string                 `protobuf:"bytes,14,opt,name=superseded_by,json=supersededBy,proto3" json:"superseded_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1138,6 +1213,27 @@ func (x *InsightRevision) GetRenderedHtml() string {
 	return ""
 }
 
+func (x *InsightRevision) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *InsightRevision) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *InsightRevision) GetSupersededBy() string {
+	if x != nil {
+		return x.SupersededBy
+	}
+	return ""
+}
+
 type ListInsightHistoryResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	InsightId       string                 `protobuf:"bytes,1,opt,name=insight_id,json=insightId,proto3" json:"insight_id,omitempty"`
@@ -1228,6 +1324,9 @@ type ListInsightsRequest struct {
 	Tag           string                 `protobuf:"bytes,2,opt,name=tag,proto3" json:"tag,omitempty"`
 	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
 	Cursor        string                 `protobuf:"bytes,4,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	Statuses      []string               `protobuf:"bytes,5,rep,name=statuses,proto3" json:"statuses,omitempty"`
+	Categories    []string               `protobuf:"bytes,6,rep,name=categories,proto3" json:"categories,omitempty"`
+	Keyed         string                 `protobuf:"bytes,7,opt,name=keyed,proto3" json:"keyed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1286,6 +1385,27 @@ func (x *ListInsightsRequest) GetLimit() int32 {
 func (x *ListInsightsRequest) GetCursor() string {
 	if x != nil {
 		return x.Cursor
+	}
+	return ""
+}
+
+func (x *ListInsightsRequest) GetStatuses() []string {
+	if x != nil {
+		return x.Statuses
+	}
+	return nil
+}
+
+func (x *ListInsightsRequest) GetCategories() []string {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
+}
+
+func (x *ListInsightsRequest) GetKeyed() string {
+	if x != nil {
+		return x.Keyed
 	}
 	return ""
 }
@@ -1349,6 +1469,9 @@ type SearchInsightsRequest struct {
 	Tags          []string               `protobuf:"bytes,3,rep,name=tags,proto3" json:"tags,omitempty"`
 	Limit         int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
 	Cursor        string                 `protobuf:"bytes,5,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	QueryMode     string                 `protobuf:"bytes,6,opt,name=query_mode,json=queryMode,proto3" json:"query_mode,omitempty"`
+	Statuses      []string               `protobuf:"bytes,7,rep,name=statuses,proto3" json:"statuses,omitempty"`
+	Categories    []string               `protobuf:"bytes,8,rep,name=categories,proto3" json:"categories,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1416,6 +1539,27 @@ func (x *SearchInsightsRequest) GetCursor() string {
 		return x.Cursor
 	}
 	return ""
+}
+
+func (x *SearchInsightsRequest) GetQueryMode() string {
+	if x != nil {
+		return x.QueryMode
+	}
+	return ""
+}
+
+func (x *SearchInsightsRequest) GetStatuses() []string {
+	if x != nil {
+		return x.Statuses
+	}
+	return nil
+}
+
+func (x *SearchInsightsRequest) GetCategories() []string {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
 }
 
 type SearchInsightsResponse struct {
@@ -2653,7 +2797,7 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\":\n" +
 	"\x0eActivityBucket\x12\x12\n" +
 	"\x04date\x18\x01 \x01(\tR\x04date\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\xb0\x03\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\x82\x04\n" +
 	"\x1bGetProjectDashboardResponse\x12.\n" +
 	"\aproject\x18\x01 \x01(\v2\x14.starlogz.v1.ProjectR\aproject\x12%\n" +
 	"\x0etotal_insights\x18\x02 \x01(\x05R\rtotalInsights\x12A\n" +
@@ -2661,7 +2805,9 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"\rsource_counts\x18\x04 \x03(\v2\x18.starlogz.v1.CountBucketR\fsourceCounts\x123\n" +
 	"\btop_tags\x18\x05 \x03(\v2\x18.starlogz.v1.CountBucketR\atopTags\x12D\n" +
 	"\x0frecent_activity\x18\x06 \x03(\v2\x1b.starlogz.v1.ActivityBucketR\x0erecentActivity\x12=\n" +
-	"\x0frecent_insights\x18\a \x03(\v2\x14.starlogz.v1.InsightR\x0erecentInsights\"\xc4\x02\n" +
+	"\x0frecent_insights\x18\a \x03(\v2\x14.starlogz.v1.InsightR\x0erecentInsights\x12%\n" +
+	"\x0earchived_count\x18\b \x01(\x05R\rarchivedCount\x12)\n" +
+	"\x10superseded_count\x18\t \x01(\x05R\x0fsupersededCount\"\xf7\x03\n" +
 	"\aInsight\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x18\n" +
@@ -2675,7 +2821,13 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
 	"\rrendered_html\x18\t \x01(\tR\frenderedHtml\x12\x1a\n" +
 	"\brevision\x18\n" +
-	" \x01(\x05R\brevision\"\x9e\x01\n" +
+	" \x01(\x05R\brevision\x12\x14\n" +
+	"\x05title\x18\v \x01(\tR\x05title\x12\x16\n" +
+	"\x06status\x18\f \x01(\tR\x06status\x12#\n" +
+	"\rsuperseded_by\x18\r \x01(\tR\fsupersededBy\x12;\n" +
+	"\vverified_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"verifiedAt\x12!\n" +
+	"\fsnippet_html\x18\x0f \x01(\tR\vsnippetHtml\"\x9e\x01\n" +
 	"\x11GetInsightRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
 	"\x02id\x18\x02 \x01(\tH\x00R\x02id\x12\x12\n" +
@@ -2683,7 +2835,7 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"\x0erelation_limit\x18\x04 \x01(\x05H\x01R\rrelationLimit\x88\x01\x01B\n" +
 	"\n" +
 	"\bselectorB\x11\n" +
-	"\x0f_relation_limit\"\xc6\x01\n" +
+	"\x0f_relation_limit\"\xf4\x01\n" +
 	"\x10InsightReference\x12\x1d\n" +
 	"\n" +
 	"target_key\x18\x01 \x01(\tR\ttargetKey\x12\x1a\n" +
@@ -2692,7 +2844,9 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"\x03key\x18\x04 \x01(\tR\x03key\x12\x1a\n" +
 	"\bcategory\x18\x05 \x01(\tR\bcategory\x129\n" +
 	"\n" +
-	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xd6\x02\n" +
+	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x14\n" +
+	"\x05title\x18\a \x01(\tR\x05title\x12\x16\n" +
+	"\x06status\x18\b \x01(\tR\x06status\"\xd6\x02\n" +
 	"\x12GetInsightResponse\x12.\n" +
 	"\ainsight\x18\x01 \x01(\v2\x14.starlogz.v1.InsightR\ainsight\x123\n" +
 	"\x05links\x18\x02 \x03(\v2\x1d.starlogz.v1.InsightReferenceR\x05links\x12;\n" +
@@ -2706,7 +2860,7 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
-	"\x06cursor\x18\x04 \x01(\tR\x06cursor\"\xf9\x02\n" +
+	"\x06cursor\x18\x04 \x01(\tR\x06cursor\"\xcc\x03\n" +
 	"\x0fInsightRevision\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x05R\brevision\x12\x1c\n" +
 	"\toperation\x18\x02 \x01(\tR\toperation\x12\x10\n" +
@@ -2722,7 +2876,10 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"\n" +
 	"changed_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\tchangedAt\x12#\n" +
-	"\rrendered_html\x18\v \x01(\tR\frenderedHtml\"\xef\x01\n" +
+	"\rrendered_html\x18\v \x01(\tR\frenderedHtml\x12\x14\n" +
+	"\x05title\x18\f \x01(\tR\x05title\x12\x16\n" +
+	"\x06status\x18\r \x01(\tR\x06status\x12#\n" +
+	"\rsuperseded_by\x18\x0e \x01(\tR\fsupersededBy\"\xef\x01\n" +
 	"\x1aListInsightHistoryResponse\x12\x1d\n" +
 	"\n" +
 	"insight_id\x18\x01 \x01(\tR\tinsightId\x12\x10\n" +
@@ -2731,22 +2888,33 @@ const file_starlogz_v1_ui_proto_rawDesc = "" +
 	"\adeleted\x18\x04 \x01(\bR\adeleted\x12:\n" +
 	"\trevisions\x18\x05 \x03(\v2\x1c.starlogz.v1.InsightRevisionR\trevisions\x12\x1f\n" +
 	"\vnext_cursor\x18\x06 \x01(\tR\n" +
-	"nextCursor\"o\n" +
+	"nextCursor\"\xc1\x01\n" +
 	"\x13ListInsightsRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
 	"\x03tag\x18\x02 \x01(\tR\x03tag\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
-	"\x06cursor\x18\x04 \x01(\tR\x06cursor\"i\n" +
+	"\x06cursor\x18\x04 \x01(\tR\x06cursor\x12\x1a\n" +
+	"\bstatuses\x18\x05 \x03(\tR\bstatuses\x12\x1e\n" +
+	"\n" +
+	"categories\x18\x06 \x03(\tR\n" +
+	"categories\x12\x14\n" +
+	"\x05keyed\x18\a \x01(\tR\x05keyed\"i\n" +
 	"\x14ListInsightsResponse\x120\n" +
 	"\binsights\x18\x01 \x03(\v2\x14.starlogz.v1.InsightR\binsights\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"\x89\x01\n" +
+	"nextCursor\"\xe4\x01\n" +
 	"\x15SearchInsightsRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x12\n" +
 	"\x04tags\x18\x03 \x03(\tR\x04tags\x12\x14\n" +
 	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x16\n" +
-	"\x06cursor\x18\x05 \x01(\tR\x06cursor\"k\n" +
+	"\x06cursor\x18\x05 \x01(\tR\x06cursor\x12\x1d\n" +
+	"\n" +
+	"query_mode\x18\x06 \x01(\tR\tqueryMode\x12\x1a\n" +
+	"\bstatuses\x18\a \x03(\tR\bstatuses\x12\x1e\n" +
+	"\n" +
+	"categories\x18\b \x03(\tR\n" +
+	"categories\"k\n" +
 	"\x16SearchInsightsResponse\x120\n" +
 	"\binsights\x18\x01 \x03(\v2\x14.starlogz.v1.InsightR\binsights\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
@@ -2933,65 +3101,66 @@ var file_starlogz_v1_ui_proto_depIdxs = []int32{
 	9,  // 7: starlogz.v1.GetProjectDashboardResponse.recent_insights:type_name -> starlogz.v1.Insight
 	37, // 8: starlogz.v1.Insight.created_at:type_name -> google.protobuf.Timestamp
 	37, // 9: starlogz.v1.Insight.updated_at:type_name -> google.protobuf.Timestamp
-	37, // 10: starlogz.v1.InsightReference.updated_at:type_name -> google.protobuf.Timestamp
-	9,  // 11: starlogz.v1.GetInsightResponse.insight:type_name -> starlogz.v1.Insight
-	11, // 12: starlogz.v1.GetInsightResponse.links:type_name -> starlogz.v1.InsightReference
-	11, // 13: starlogz.v1.GetInsightResponse.backlinks:type_name -> starlogz.v1.InsightReference
-	37, // 14: starlogz.v1.InsightRevision.deleted_at:type_name -> google.protobuf.Timestamp
-	37, // 15: starlogz.v1.InsightRevision.changed_at:type_name -> google.protobuf.Timestamp
-	14, // 16: starlogz.v1.ListInsightHistoryResponse.revisions:type_name -> starlogz.v1.InsightRevision
-	9,  // 17: starlogz.v1.ListInsightsResponse.insights:type_name -> starlogz.v1.Insight
-	9,  // 18: starlogz.v1.SearchInsightsResponse.insights:type_name -> starlogz.v1.Insight
-	6,  // 19: starlogz.v1.ListTagsResponse.tags:type_name -> starlogz.v1.CountBucket
-	37, // 20: starlogz.v1.WebSessionSummary.created_at:type_name -> google.protobuf.Timestamp
-	37, // 21: starlogz.v1.WebSessionSummary.last_seen_at:type_name -> google.protobuf.Timestamp
-	37, // 22: starlogz.v1.WebSessionSummary.idle_expires_at:type_name -> google.protobuf.Timestamp
-	37, // 23: starlogz.v1.WebSessionSummary.expires_at:type_name -> google.protobuf.Timestamp
-	37, // 24: starlogz.v1.WebSessionSummary.revoked_at:type_name -> google.protobuf.Timestamp
-	37, // 25: starlogz.v1.OAuthGrantSummary.jwt_expires_at:type_name -> google.protobuf.Timestamp
-	37, // 26: starlogz.v1.OAuthGrantSummary.refresh_token_expires_at:type_name -> google.protobuf.Timestamp
-	37, // 27: starlogz.v1.OAuthGrantSummary.updated_at:type_name -> google.protobuf.Timestamp
-	37, // 28: starlogz.v1.OperatorActionSummary.created_at:type_name -> google.protobuf.Timestamp
-	24, // 29: starlogz.v1.GetOperationsOverviewResponse.recent_web_sessions:type_name -> starlogz.v1.WebSessionSummary
-	25, // 30: starlogz.v1.GetOperationsOverviewResponse.recent_oauth_grants:type_name -> starlogz.v1.OAuthGrantSummary
-	26, // 31: starlogz.v1.GetOperationsOverviewResponse.recent_actions:type_name -> starlogz.v1.OperatorActionSummary
-	37, // 32: starlogz.v1.OperationsTimeBucket.started_at:type_name -> google.protobuf.Timestamp
-	37, // 33: starlogz.v1.GetOperationsTelemetryResponse.generated_at:type_name -> google.protobuf.Timestamp
-	37, // 34: starlogz.v1.GetOperationsTelemetryResponse.window_started_at:type_name -> google.protobuf.Timestamp
-	37, // 35: starlogz.v1.GetOperationsTelemetryResponse.window_ended_at:type_name -> google.protobuf.Timestamp
-	32, // 36: starlogz.v1.GetOperationsTelemetryResponse.tool_series:type_name -> starlogz.v1.OperationsTimeBucket
-	33, // 37: starlogz.v1.GetOperationsTelemetryResponse.tools:type_name -> starlogz.v1.OperationsToolAggregate
-	34, // 38: starlogz.v1.GetOperationsTelemetryResponse.oauth_flows:type_name -> starlogz.v1.OperationsFlowAggregate
-	35, // 39: starlogz.v1.GetOperationsTelemetryResponse.oauth_failures:type_name -> starlogz.v1.OperationsFailureAggregate
-	0,  // 40: starlogz.v1.UIService.GetSession:input_type -> starlogz.v1.GetSessionRequest
-	2,  // 41: starlogz.v1.UIService.ListProjects:input_type -> starlogz.v1.ListProjectsRequest
-	5,  // 42: starlogz.v1.UIService.GetProjectDashboard:input_type -> starlogz.v1.GetProjectDashboardRequest
-	16, // 43: starlogz.v1.UIService.ListInsights:input_type -> starlogz.v1.ListInsightsRequest
-	18, // 44: starlogz.v1.UIService.SearchInsights:input_type -> starlogz.v1.SearchInsightsRequest
-	10, // 45: starlogz.v1.UIService.GetInsight:input_type -> starlogz.v1.GetInsightRequest
-	13, // 46: starlogz.v1.UIService.ListInsightHistory:input_type -> starlogz.v1.ListInsightHistoryRequest
-	20, // 47: starlogz.v1.UIService.ListTags:input_type -> starlogz.v1.ListTagsRequest
-	22, // 48: starlogz.v1.UIService.GetOperationsOverview:input_type -> starlogz.v1.GetOperationsOverviewRequest
-	23, // 49: starlogz.v1.UIService.GetOperationsTelemetry:input_type -> starlogz.v1.GetOperationsTelemetryRequest
-	28, // 50: starlogz.v1.UIService.RevokeOperationsWebSession:input_type -> starlogz.v1.RevokeOperationsWebSessionRequest
-	30, // 51: starlogz.v1.UIService.RevokeOperationsOAuthGrant:input_type -> starlogz.v1.RevokeOperationsOAuthGrantRequest
-	1,  // 52: starlogz.v1.UIService.GetSession:output_type -> starlogz.v1.GetSessionResponse
-	4,  // 53: starlogz.v1.UIService.ListProjects:output_type -> starlogz.v1.ListProjectsResponse
-	8,  // 54: starlogz.v1.UIService.GetProjectDashboard:output_type -> starlogz.v1.GetProjectDashboardResponse
-	17, // 55: starlogz.v1.UIService.ListInsights:output_type -> starlogz.v1.ListInsightsResponse
-	19, // 56: starlogz.v1.UIService.SearchInsights:output_type -> starlogz.v1.SearchInsightsResponse
-	12, // 57: starlogz.v1.UIService.GetInsight:output_type -> starlogz.v1.GetInsightResponse
-	15, // 58: starlogz.v1.UIService.ListInsightHistory:output_type -> starlogz.v1.ListInsightHistoryResponse
-	21, // 59: starlogz.v1.UIService.ListTags:output_type -> starlogz.v1.ListTagsResponse
-	27, // 60: starlogz.v1.UIService.GetOperationsOverview:output_type -> starlogz.v1.GetOperationsOverviewResponse
-	36, // 61: starlogz.v1.UIService.GetOperationsTelemetry:output_type -> starlogz.v1.GetOperationsTelemetryResponse
-	29, // 62: starlogz.v1.UIService.RevokeOperationsWebSession:output_type -> starlogz.v1.RevokeOperationsWebSessionResponse
-	31, // 63: starlogz.v1.UIService.RevokeOperationsOAuthGrant:output_type -> starlogz.v1.RevokeOperationsOAuthGrantResponse
-	52, // [52:64] is the sub-list for method output_type
-	40, // [40:52] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	37, // 10: starlogz.v1.Insight.verified_at:type_name -> google.protobuf.Timestamp
+	37, // 11: starlogz.v1.InsightReference.updated_at:type_name -> google.protobuf.Timestamp
+	9,  // 12: starlogz.v1.GetInsightResponse.insight:type_name -> starlogz.v1.Insight
+	11, // 13: starlogz.v1.GetInsightResponse.links:type_name -> starlogz.v1.InsightReference
+	11, // 14: starlogz.v1.GetInsightResponse.backlinks:type_name -> starlogz.v1.InsightReference
+	37, // 15: starlogz.v1.InsightRevision.deleted_at:type_name -> google.protobuf.Timestamp
+	37, // 16: starlogz.v1.InsightRevision.changed_at:type_name -> google.protobuf.Timestamp
+	14, // 17: starlogz.v1.ListInsightHistoryResponse.revisions:type_name -> starlogz.v1.InsightRevision
+	9,  // 18: starlogz.v1.ListInsightsResponse.insights:type_name -> starlogz.v1.Insight
+	9,  // 19: starlogz.v1.SearchInsightsResponse.insights:type_name -> starlogz.v1.Insight
+	6,  // 20: starlogz.v1.ListTagsResponse.tags:type_name -> starlogz.v1.CountBucket
+	37, // 21: starlogz.v1.WebSessionSummary.created_at:type_name -> google.protobuf.Timestamp
+	37, // 22: starlogz.v1.WebSessionSummary.last_seen_at:type_name -> google.protobuf.Timestamp
+	37, // 23: starlogz.v1.WebSessionSummary.idle_expires_at:type_name -> google.protobuf.Timestamp
+	37, // 24: starlogz.v1.WebSessionSummary.expires_at:type_name -> google.protobuf.Timestamp
+	37, // 25: starlogz.v1.WebSessionSummary.revoked_at:type_name -> google.protobuf.Timestamp
+	37, // 26: starlogz.v1.OAuthGrantSummary.jwt_expires_at:type_name -> google.protobuf.Timestamp
+	37, // 27: starlogz.v1.OAuthGrantSummary.refresh_token_expires_at:type_name -> google.protobuf.Timestamp
+	37, // 28: starlogz.v1.OAuthGrantSummary.updated_at:type_name -> google.protobuf.Timestamp
+	37, // 29: starlogz.v1.OperatorActionSummary.created_at:type_name -> google.protobuf.Timestamp
+	24, // 30: starlogz.v1.GetOperationsOverviewResponse.recent_web_sessions:type_name -> starlogz.v1.WebSessionSummary
+	25, // 31: starlogz.v1.GetOperationsOverviewResponse.recent_oauth_grants:type_name -> starlogz.v1.OAuthGrantSummary
+	26, // 32: starlogz.v1.GetOperationsOverviewResponse.recent_actions:type_name -> starlogz.v1.OperatorActionSummary
+	37, // 33: starlogz.v1.OperationsTimeBucket.started_at:type_name -> google.protobuf.Timestamp
+	37, // 34: starlogz.v1.GetOperationsTelemetryResponse.generated_at:type_name -> google.protobuf.Timestamp
+	37, // 35: starlogz.v1.GetOperationsTelemetryResponse.window_started_at:type_name -> google.protobuf.Timestamp
+	37, // 36: starlogz.v1.GetOperationsTelemetryResponse.window_ended_at:type_name -> google.protobuf.Timestamp
+	32, // 37: starlogz.v1.GetOperationsTelemetryResponse.tool_series:type_name -> starlogz.v1.OperationsTimeBucket
+	33, // 38: starlogz.v1.GetOperationsTelemetryResponse.tools:type_name -> starlogz.v1.OperationsToolAggregate
+	34, // 39: starlogz.v1.GetOperationsTelemetryResponse.oauth_flows:type_name -> starlogz.v1.OperationsFlowAggregate
+	35, // 40: starlogz.v1.GetOperationsTelemetryResponse.oauth_failures:type_name -> starlogz.v1.OperationsFailureAggregate
+	0,  // 41: starlogz.v1.UIService.GetSession:input_type -> starlogz.v1.GetSessionRequest
+	2,  // 42: starlogz.v1.UIService.ListProjects:input_type -> starlogz.v1.ListProjectsRequest
+	5,  // 43: starlogz.v1.UIService.GetProjectDashboard:input_type -> starlogz.v1.GetProjectDashboardRequest
+	16, // 44: starlogz.v1.UIService.ListInsights:input_type -> starlogz.v1.ListInsightsRequest
+	18, // 45: starlogz.v1.UIService.SearchInsights:input_type -> starlogz.v1.SearchInsightsRequest
+	10, // 46: starlogz.v1.UIService.GetInsight:input_type -> starlogz.v1.GetInsightRequest
+	13, // 47: starlogz.v1.UIService.ListInsightHistory:input_type -> starlogz.v1.ListInsightHistoryRequest
+	20, // 48: starlogz.v1.UIService.ListTags:input_type -> starlogz.v1.ListTagsRequest
+	22, // 49: starlogz.v1.UIService.GetOperationsOverview:input_type -> starlogz.v1.GetOperationsOverviewRequest
+	23, // 50: starlogz.v1.UIService.GetOperationsTelemetry:input_type -> starlogz.v1.GetOperationsTelemetryRequest
+	28, // 51: starlogz.v1.UIService.RevokeOperationsWebSession:input_type -> starlogz.v1.RevokeOperationsWebSessionRequest
+	30, // 52: starlogz.v1.UIService.RevokeOperationsOAuthGrant:input_type -> starlogz.v1.RevokeOperationsOAuthGrantRequest
+	1,  // 53: starlogz.v1.UIService.GetSession:output_type -> starlogz.v1.GetSessionResponse
+	4,  // 54: starlogz.v1.UIService.ListProjects:output_type -> starlogz.v1.ListProjectsResponse
+	8,  // 55: starlogz.v1.UIService.GetProjectDashboard:output_type -> starlogz.v1.GetProjectDashboardResponse
+	17, // 56: starlogz.v1.UIService.ListInsights:output_type -> starlogz.v1.ListInsightsResponse
+	19, // 57: starlogz.v1.UIService.SearchInsights:output_type -> starlogz.v1.SearchInsightsResponse
+	12, // 58: starlogz.v1.UIService.GetInsight:output_type -> starlogz.v1.GetInsightResponse
+	15, // 59: starlogz.v1.UIService.ListInsightHistory:output_type -> starlogz.v1.ListInsightHistoryResponse
+	21, // 60: starlogz.v1.UIService.ListTags:output_type -> starlogz.v1.ListTagsResponse
+	27, // 61: starlogz.v1.UIService.GetOperationsOverview:output_type -> starlogz.v1.GetOperationsOverviewResponse
+	36, // 62: starlogz.v1.UIService.GetOperationsTelemetry:output_type -> starlogz.v1.GetOperationsTelemetryResponse
+	29, // 63: starlogz.v1.UIService.RevokeOperationsWebSession:output_type -> starlogz.v1.RevokeOperationsWebSessionResponse
+	31, // 64: starlogz.v1.UIService.RevokeOperationsOAuthGrant:output_type -> starlogz.v1.RevokeOperationsOAuthGrantResponse
+	53, // [53:65] is the sub-list for method output_type
+	41, // [41:53] is the sub-list for method input_type
+	41, // [41:41] is the sub-list for extension type_name
+	41, // [41:41] is the sub-list for extension extendee
+	0,  // [0:41] is the sub-list for field type_name
 }
 
 func init() { file_starlogz_v1_ui_proto_init() }

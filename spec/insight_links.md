@@ -1,7 +1,7 @@
 # Linked insights
 
 > Status: Current contract
-> Last reviewed: 2026-10-24
+> Last reviewed: 2026-12-20
 > Authority: Behavioral, compatibility, and security contract; current code, migrations, and tests provide implementation evidence.
 
 Starlogz supports explicit, project-local relationships between insights. Links
@@ -114,13 +114,18 @@ Supported codes are:
 
 | Code | Meaning |
 |---|---|
-| `unresolved_insight_link` | No live target exists in the source project. |
+| `unresolved_insight_link` | No non-deleted target exists in the source project. |
 | `self_insight_link` | The source points to its own key; no edge is stored. |
+| `unresolved_superseding_key` | `superseded_by` does not match any non-deleted insight in the project. |
+| `inactive_superseding_key` | `superseded_by` matches a non-deleted insight that is `archived` or `superseded`. |
 
 Warnings do not reject otherwise valid content. Repeated occurrences are
 deduplicated by warning code and target key. A no-op keyed upsert regenerates
 warnings while repairing relationships. Tag-only and semantic no-op
-`insight_update` responses omit link warnings.
+`insight_update` responses omit warnings unless a supersession warning applies.
+Non-deleted targets resolve across `active`, `archived`, and `superseded`
+statuses so links from distilled active insights to archived plans remain
+navigable.
 
 ## `insight_get`
 
@@ -141,10 +146,10 @@ and are not trimmed. `relation_limit` defaults to 50 and must be from 1 through
 
 The response contains:
 
-- the selected insight;
+- the selected insight (including `title`, `status`, `superseded_by`, and `verified_at`);
 - outgoing references with target key and resolution state;
-- target ID, category, and update time for resolved references;
-- backlink source ID, optional key, category, and update time;
+- target ID, optional title, category, status, and update time for resolved references;
+- backlink source ID, optional key, optional title, category, status, and update time;
 - exact outgoing and backlink totals;
 - independent truncation flags.
 
@@ -154,7 +159,8 @@ graph expansion. Missing, deleted, and inaccessible insights return the same
 not-found behavior.
 
 `insight_search` retains its ranking and limits while returning bounded
-snippets; `insight_list` retains raw content. Cursor pagination does not expand
+snippets; `insight_list` defaults to raw content and supports optional compact
+`standard` and `brief` snippet projections. Cursor pagination does not expand
 or attach relationship data. The intended traversal is:
 
 ```text

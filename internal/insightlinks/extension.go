@@ -3,10 +3,12 @@ package insightlinks
 import (
 	"bytes"
 	"fmt"
+	stdhtml "html"
 	"io"
 	"net/url"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark/v2/ast"
@@ -165,6 +167,25 @@ func Targets(content string) []string {
 	}
 	sort.Strings(targets)
 	return targets
+}
+
+var snippetPolicy = func() *bluemonday.Policy {
+	p := bluemonday.NewPolicy()
+	p.AllowElements("mark")
+	return p
+}()
+
+// RenderSearchSnippet turns a sentinel-delimited search snippet into HTML allowing only <mark>.
+func RenderSearchSnippet(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	escaped := stdhtml.EscapeString(raw)
+	if strings.LastIndex(escaped, "\x1e") > strings.LastIndex(escaped, "\x1f") {
+		escaped += "\x1f"
+	}
+	marked := strings.NewReplacer("\x1e", "<mark>", "\x1f", "</mark>").Replace(escaped)
+	return snippetPolicy.Sanitize(marked)
 }
 
 // Render converts insight Markdown to a sanitized HTML fragment for one project.

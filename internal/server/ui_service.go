@@ -226,13 +226,15 @@ func (s *uiService) GetProjectDashboard(ctx context.Context, req *starlogzv1.Get
 		return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
 	}
 	return &starlogzv1.GetProjectDashboardResponse{
-		Project:        toProtoProject(project),
-		TotalInsights:  int32Count(dashboard.TotalInsights),
-		CategoryCounts: toProtoCountBuckets(dashboard.CategoryCounts),
-		SourceCounts:   toProtoCountBuckets(dashboard.SourceCounts),
-		TopTags:        toProtoCountBuckets(dashboard.TopTags),
-		RecentActivity: toProtoActivityBuckets(dashboard.RecentActivity),
-		RecentInsights: recentInsights,
+		Project:         toProtoProject(project),
+		TotalInsights:   int32Count(dashboard.TotalInsights),
+		ArchivedCount:   int32Count(dashboard.ArchivedCount),
+		SupersededCount: int32Count(dashboard.SupersededCount),
+		CategoryCounts:  toProtoCountBuckets(dashboard.CategoryCounts),
+		SourceCounts:    toProtoCountBuckets(dashboard.SourceCounts),
+		TopTags:         toProtoCountBuckets(dashboard.TopTags),
+		RecentActivity:  toProtoActivityBuckets(dashboard.RecentActivity),
+		RecentInsights:  recentInsights,
 	}, nil
 }
 
@@ -245,15 +247,30 @@ func (s *uiService) ListInsights(ctx context.Context, req *starlogzv1.ListInsigh
 	if err != nil {
 		return nil, err
 	}
+	statuses, err := parseInsightStatuses(req.GetStatuses())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
+	}
+	categories, err := parseInsightCategories(req.GetCategories())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
+	}
+	keyed, err := parseInsightKeyedFilter(req.GetKeyed())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
+	}
 	limit := int(req.GetLimit())
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	after, err := decodeInsightListCursor(req.GetCursor(), project.ID, req.GetTag())
+	after, err := decodeInsightListCursor(req.GetCursor(), project.ID, req.GetTag(), statuses, categories, keyed)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errInvalidCursor.Error())
 	}
-	page, err := s.store.ListInsights(ctx, store.ListInsightsParams{ProjectID: project.ID, Tag: req.GetTag(), Limit: limit, After: after})
+	page, err := s.store.ListInsights(ctx, store.ListInsightsParams{
+		ProjectID: project.ID, Tag: req.GetTag(), Statuses: statuses, Categories: categories,
+		Keyed: keyed, Limit: limit, After: after,
+	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(fmt.Errorf("list insights: %w", err))
 	}
@@ -263,7 +280,7 @@ func (s *uiService) ListInsights(ctx context.Context, req *starlogzv1.ListInsigh
 	}
 	response := &starlogzv1.ListInsightsResponse{Insights: protoInsights}
 	if page.NextCursor != nil {
-		response.NextCursor, err = encodeInsightListCursor(project.ID, req.GetTag(), page.NextCursor)
+		response.NextCursor, err = encodeInsightListCursor(project.ID, req.GetTag(), statuses, categories, keyed, page.NextCursor)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(fmt.Errorf("encode next cursor: %w", err))
 		}
@@ -280,6 +297,22 @@ func (s *uiService) SearchInsights(ctx context.Context, req *starlogzv1.SearchIn
 	if err != nil {
 		return nil, err
 	}
+	queryMode := store.SearchQueryMode(req.GetQueryMode())
+	switch queryMode {
+	case "":
+		queryMode = store.SearchQueryModePrefix
+	case store.SearchQueryModeAll, store.SearchQueryModeWeb, store.SearchQueryModePrefix:
+	default:
+		return nil, connect.NewError(connect.CodeInvalidArgument, "query_mode must be all, web, or prefix")
+	}
+	statuses, err := parseInsightStatuses(req.GetStatuses())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
+	}
+	categories, err := parseInsightCategories(req.GetCategories())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
+	}
 	query := req.GetQuery()
 	if query == "" {
 		if req.GetCursor() != "" {
@@ -292,28 +325,29 @@ func (s *uiService) SearchInsights(ctx context.Context, req *starlogzv1.SearchIn
 		limit = 50
 	}
 	tags := canonicalSearchTags(req.GetTags())
-	after, err := decodeInsightSearchCursor(req.GetCursor(), project.ID, query, store.SearchQueryModeAll, tags, store.SearchTagModeAll, nil)
+	after, err := decodeInsightSearchCursor(req.GetCursor(), project.ID, query, queryMode, tags, store.SearchTagModeAll, nil, statuses, categories)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errInvalidCursor.Error())
 	}
 	page, err := s.store.SearchInsights(ctx, store.SearchInsightsParams{
-		ProjectID: project.ID, Query: query, QueryMode: store.SearchQueryModeAll,
-		Tags: tags, TagMode: store.SearchTagModeAll, Limit: limit, After: after,
+		ProjectID: project.ID, Query: query, QueryMode: queryMode,
+		Tags: tags, TagMode: store.SearchTagModeAll, Statuses: statuses, Categories: categories,
+		Limit: limit, After: after, HighlightSnippet: true,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(fmt.Errorf("search insights: %w", err))
 	}
-	insights := make([]*store.Insight, len(page.Hits))
+	protoInsights := make([]*starlogzv1.Insight, len(page.Hits))
 	for i, hit := range page.Hits {
-		insights[i] = hit.Insight
-	}
-	protoInsights, err := toProtoInsights(insights, project.Slug)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
+		protoInsights[i], err = toProtoInsight(hit.Insight, project.Slug)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
+		}
+		protoInsights[i].SnippetHtml = insightlinks.RenderSearchSnippet(hit.Snippet)
 	}
 	response := &starlogzv1.SearchInsightsResponse{Insights: protoInsights}
 	if page.NextCursor != nil {
-		response.NextCursor, err = encodeInsightSearchCursor(project.ID, query, store.SearchQueryModeAll, tags, store.SearchTagModeAll, nil, page.NextCursor)
+		response.NextCursor, err = encodeInsightSearchCursor(project.ID, query, queryMode, tags, store.SearchTagModeAll, nil, statuses, categories, page.NextCursor)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(fmt.Errorf("encode next cursor: %w", err))
 		}
@@ -372,14 +406,17 @@ func (s *uiService) GetInsight(ctx context.Context, req *starlogzv1.GetInsightRe
 		links[i] = &starlogzv1.InsightReference{TargetKey: link.TargetKey, Resolved: link.Resolved}
 		if link.Resolved {
 			links[i].Id = link.ID.String()
+			links[i].Title = link.Title
 			links[i].Category = link.Category
+			links[i].Status = link.Status
 			links[i].UpdatedAt = timestamppb.New(link.UpdatedAt)
 		}
 	}
 	backlinks := make([]*starlogzv1.InsightReference, len(detail.Backlinks))
 	for i, backlink := range detail.Backlinks {
 		backlinks[i] = &starlogzv1.InsightReference{
-			Id: backlink.ID.String(), Key: backlink.Key, Category: backlink.Category,
+			Id: backlink.ID.String(), Key: backlink.Key, Title: backlink.Title,
+			Category: backlink.Category, Status: backlink.Status,
 			UpdatedAt: timestamppb.New(backlink.UpdatedAt),
 		}
 	}
@@ -535,11 +572,16 @@ func toProtoInsight(in *store.Insight, project string) (*starlogzv1.Insight, err
 	if err != nil {
 		return nil, fmt.Errorf("render insight %s: %w", in.ID, err)
 	}
-	return &starlogzv1.Insight{
-		Id: in.ID.String(), Key: in.Key, Content: in.Content, Tags: in.Tags,
-		Category: in.Category, Source: in.Source, CreatedAt: timestamppb.New(in.CreatedAt),
-		UpdatedAt: timestamppb.New(in.UpdatedAt), RenderedHtml: rendered, Revision: int32Count(in.Revision),
-	}, nil
+	out := &starlogzv1.Insight{
+		Id: in.ID.String(), Key: in.Key, Title: in.Title, Content: in.Content, Tags: in.Tags,
+		Category: in.Category, Source: in.Source, Status: in.Status, SupersededBy: in.SupersededBy,
+		CreatedAt: timestamppb.New(in.CreatedAt), UpdatedAt: timestamppb.New(in.UpdatedAt),
+		RenderedHtml: rendered, Revision: int32Count(in.Revision),
+	}
+	if !in.VerifiedAt.IsZero() {
+		out.VerifiedAt = timestamppb.New(in.VerifiedAt)
+	}
+	return out, nil
 }
 
 func toProtoInsightRevisions(revisions []*store.InsightRevision, project string) ([]*starlogzv1.InsightRevision, error) {
@@ -551,8 +593,9 @@ func toProtoInsightRevisions(revisions []*store.InsightRevision, project string)
 		}
 		out[i] = &starlogzv1.InsightRevision{
 			Revision: int32Count(revision.Revision), Operation: revision.Operation, Key: revision.Key,
-			Content: revision.Content, Tags: revision.Tags, Category: revision.Category,
-			Source: revision.Source, ChangedAt: timestamppb.New(revision.ChangedAt), RenderedHtml: rendered,
+			Title: revision.Title, Content: revision.Content, Tags: revision.Tags, Category: revision.Category,
+			Source: revision.Source, Status: revision.Status, SupersededBy: revision.SupersededBy,
+			ChangedAt: timestamppb.New(revision.ChangedAt), RenderedHtml: rendered,
 		}
 		if revision.DeletedAt != nil {
 			out[i].DeletedAt = timestamppb.New(*revision.DeletedAt)
