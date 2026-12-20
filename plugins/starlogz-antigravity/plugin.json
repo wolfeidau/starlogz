@@ -1,0 +1,17 @@
+{
+  "name": "starlogz",
+  "displayName": "Starlogz",
+  "version": "0.4.0",
+  "description": "Recall, maintain, and audit durable project memory with Starlogz across projects.",
+  "author": {
+    "name": "Mark Wolfe",
+    "url": "https://github.com/wolfeidau"
+  },
+  "homepage": "https://github.com/wolfeidau/starlogz#use-starlogz-with-antigravity",
+  "repository": "https://github.com/wolfeidau/starlogz",
+  "suggestedPrompts": [
+    "Use compound-knowledge to recall relevant Starlogz context for this task",
+    "Use compound-knowledge to record a concise reusable insight from this session",
+    "Use compound-knowledge to audit project memory hygiene with insight_audit"
+  ]
+}
