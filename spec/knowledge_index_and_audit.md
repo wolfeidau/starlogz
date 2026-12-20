@@ -1,8 +1,8 @@
 # Knowledge index, search uplift, and deterministic audit
 
-> Status: Proposed
+> Status: Accepted (in progress)
 > Last reviewed: 2026-12-20
-> Authority: Design proposal under consideration; not an implementation commitment until accepted.
+> Authority: Accepted design in progress; Slice 1 (schema and store) is implemented and reflected in current contracts ([search.md](search.md), [insight_revisions.md](insight_revisions.md), [dashboard.md](dashboard.md)), while Slices 2-3 remain pending.
 
 ## Problem
 
@@ -173,15 +173,15 @@ Each bounded list includes its exact `total` count and a `truncated` boolean, ma
 
 ## Delivery slices
 
-Each slice is independently deployable and passes `mise run check` and `go test ./...`:
+Each slice is independently deployable, passes `mise run check` and `go test ./...`, and updates affected current contracts in the same change per [spec/README.md](README.md):
 
-1. Schema and store foundations: migrations 32-33 (`category` expansion, `title`, `status`, `superseded_by`, `verified_at`, revision snapshot columns, weighted `search_vector`, concurrent indexes), store types and SQL, and Postgres integration tests.
-2. Search, list, and mutation API uplift: `query_mode=prefix`, `statuses`/`categories`/`keyed` filters, cursor binding, `verify: true`, `insight_list` compact projections, Connect proto updates (`bun run proto:generate`), and sanitized `snippet_html`.
-3. Deterministic audit: Postgres `AuditProject` store query, MCP `insight_audit` tool, Connect `GetProjectAudit` RPC, wide-event constants, and full integration tests.
-4. Contract promotion: update [search.md](search.md), [pagination.md](pagination.md), [insight_revisions.md](insight_revisions.md), [insight_links.md](insight_links.md), and [AGENTS.md](../AGENTS.md) once slices 1-3 land, and condense this document into an implemented decision.
+1. Schema and store foundations (implemented): migrations 32-34 (`category` expansion, `title`, `status`, `superseded_by`, `verified_at`, revision snapshot columns, weighted `search_vector`, concurrent indexes), store types and SQL, Postgres integration tests, and current-contract updates in [search.md](search.md), [insight_revisions.md](insight_revisions.md), and [dashboard.md](dashboard.md).
+2. Search, list, and mutation API uplift (pending): `query_mode=prefix`, `statuses`/`categories`/`keyed` filters, cursor binding, `verify: true`, `insight_list` compact projections, Connect proto updates (`bun run proto:generate`), sanitized `snippet_html`, and contract updates in [search.md](search.md), [pagination.md](pagination.md), [insight_links.md](insight_links.md), and [insight_revisions.md](insight_revisions.md).
+3. Deterministic audit (pending): Postgres `AuditProject` store query, MCP `insight_audit` tool, Connect `GetProjectAudit` RPC, wide-event constants, integration tests, and current-contract + [AGENTS.md](../AGENTS.md) updates.
+4. Decision condensation (pending): once Slices 1-3 land, condense this document into an `Implemented decision`.
 
-## Tradeoffs and open checks before slice 1
+## Resolved decisions (Slice 1)
 
-1. Keyed upsert on an `archived` or `superseded` record: this proposal preserves existing `status` when `insight_write` omits `status`, rather than silently flipping an archived record back to `active`. If you expect keyed `insight_write` to mean "make this the live authoritative value again", we can instead have omitted `status` on keyed upsert reset to `active`.
-2. `insight_list_tags` scope: by default, `insight_list_tags` should count `active` insights only (with an optional `statuses` filter) so archived plans do not clutter active tag suggestions.
-3. `GetProjectDashboard` counts: should overview counts (`total_insights`, `category_counts`, `top_tags`) reflect `active` insights only, with a separate `archived_count` / `superseded_count` summary? Defaulting overview counts to `active` keeps the dashboard aligned with active working knowledge.
+1. Keyed upsert on an `archived` or `superseded` record preserves existing `status` when `insight_write` omits `status`, rather than silently reactivating it.
+2. `ListTags` counts `active` insights by default so archived plans do not clutter active tag suggestions.
+3. `GetProjectDashboard` scopes overview totals and distributions to `active` insights and reports `ArchivedCount` and `SupersededCount` separately.

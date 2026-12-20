@@ -1,7 +1,7 @@
 # Insight revisions and optimistic concurrency
 
 > Status: Current contract
-> Last reviewed: 2026-07-19
+> Last reviewed: 2026-12-20
 > Authority: Behavioral, compatibility, and security contract; current code, migrations, and tests provide implementation evidence.
 
 Starlogz records accepted insight state changes as immutable full snapshots and
@@ -15,11 +15,16 @@ Every insight has a positive integer `revision`. New and migrated insights start
 at revision 1. Each accepted state change increments the current revision once
 and inserts one snapshot with the same `(insight_id, revision)` identity.
 
-Snapshots retain key, content, tags, category, source, deletion state, operation,
-actor when known, and change time. Supported operations for current mutation
-paths are `create`, `baseline`, `update`, `delete`, and `restore`. Migration
-baselines use a null actor because the legacy schema cannot identify the latest
-editor. Soft deletion retains snapshots; hard deletion cascades to them.
+Snapshots retain key, optional title, content, tags, category, source, status,
+optional `superseded_by`, deletion state, operation, actor when known, and
+change time. Supported operations for current mutation paths are `create`,
+`baseline`, `update`, `delete`, and `restore`. Migration baselines use a null
+actor because the legacy schema cannot identify the latest editor, and
+snapshots recorded before migration 32 backfill with `title = NULL`,
+`status = 'active'`, and `superseded_by = NULL`. `verified_at` is intentionally
+excluded from snapshots so verification touches do not increment `revision` or
+append history rows. Soft deletion retains snapshots; hard deletion cascades to
+them.
 
 Current-state list and search remain backed by `insights`. The revision ledger
 does not change current search ranking or pagination.
@@ -111,11 +116,13 @@ target revision, and a required positive `expected_revision`. The caller's
 organization and exact project are resolved before the insight is locked.
 Missing, hard-deleted, and inaccessible insights share not-found behavior.
 
-Restore copies the target snapshot's key, content, tags, category, and source
-into the current row, clears `deleted_at`, increments the current revision, and
-records operation `restore` with the authenticated actor. Revision numbers are
-never rewound or reused. Markdown links are reparsed and synchronized before
-the transaction commits.
+Restore copies the target snapshot's key, title, content, tags, category,
+source, status, and `superseded_by` into the current row, clears `deleted_at`,
+resets `verified_at` to `now()`, increments the current revision, and records
+operation `restore` with the authenticated actor. Snapshots recorded before
+migration 32 restore with `status = 'active'`, `title = NULL`, and
+`superseded_by = NULL`. Revision numbers are never rewound or reused. Markdown
+links are reparsed and synchronized before the transaction commits.
 
 If another live insight has claimed the snapshot key, the operation changes
 nothing and returns this bounded tool error:

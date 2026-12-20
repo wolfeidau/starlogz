@@ -1,12 +1,23 @@
 # Insight search
 
 > Status: Current contract
-> Last reviewed: 2026-07-28
+> Last reviewed: 2026-12-20
 > Authority: Behavioral contract; current code and tests provide implementation evidence.
 
 `insight_search` provides project-scoped PostgreSQL full-text search over live
-insight content and tags. Results are ordered by text-search rank, update time,
-and ID as defined in [Cursor pagination](pagination.md).
+`active` insights (covering `key`, optional `title`, `tags`, and `content`).
+Results are ordered by length-normalized text-search rank, update time, and ID
+as defined in [Cursor pagination](pagination.md).
+
+## Indexed fields and ranking
+
+`insights.search_vector` is a weighted PostgreSQL `english` `tsvector`:
+
+- Weight `A`: `key` (with `-`, `_`, `/`, and `.` replaced by spaces so identifier segments tokenize cleanly) and optional `title`.
+- Weight `B`: `tags`.
+- Weight `C`: `content`.
+
+Ranking uses `ts_rank(search_vector, query, 1)` (dividing by `1 + log(document_length)`), so short keyed or titled notes are not crowded out by longer entries. Search matches `status = 'active'` rows by default and excludes soft-deleted rows.
 
 ## MCP result projection
 
