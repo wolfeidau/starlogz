@@ -20,9 +20,11 @@ import (
 )
 
 const serverInstructions = `Starlogz is a compounding project knowledge base: leave it more accurate, better connected, and no larger than necessary.
-Search before writing; correct, merge, or link existing insights before adding new ones, and call insight_list_tags before choosing tags.
-Search with 2-4 distinctive terms; use query_mode=web with OR for broader recall.
-Supply key for single authoritative values (upsert); omit it for append-only entries.
+Search before writing; verify, correct, archive/supersede, merge, or link existing insights before adding new ones, and call insight_list_tags before choosing tags.
+Search with 2-4 distinctive terms; use query_mode=web with OR for broader recall or query_mode=prefix for partial keys.
+Supply key and title for durable notes and off-repo plans/analyses (category=plan|analysis); omit key for append-only entries.
+Archive completed plans or supersede replaced notes instead of deleting history; use insight_update verify=true to refresh verified_at without creating a revision.
+Use insight_audit for bounded, content-free project hygiene checks before pruning or reorganizing.
 Search returns snippets; use insight_get for full content.
 Pass expected_revision on mutations for optimistic concurrency.
 Every call requires telemetry.context: 15-25 words, third person, no personal data.`

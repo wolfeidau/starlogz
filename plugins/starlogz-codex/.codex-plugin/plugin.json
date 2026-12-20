@@ -1,6 +1,6 @@
 {
   "name": "starlogz-codex",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Build durable project memory with Starlogz and Codex.",
   "author": {
     "name": "Mark Wolfe",
@@ -21,7 +21,8 @@
     "websiteURL": "https://github.com/wolfeidau/starlogz",
     "defaultPrompt": [
       "Use $compound-knowledge to recall focused Starlogz context for this task.",
-      "Use $compound-knowledge to save one concise durable result from this work."
+      "Use $compound-knowledge to save one concise durable result from this work.",
+      "Use $compound-knowledge to audit project memory hygiene with insight_audit."
     ]
   }
 }
