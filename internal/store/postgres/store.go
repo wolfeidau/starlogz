@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -1233,13 +1234,13 @@ func (s *Store) GetInsight(ctx context.Context, p store.GetInsightParams) (*stor
 	var row pgx.Row
 	if p.InsightID != uuid.Nil {
 		row = tx.QueryRow(ctx, `
-			SELECT id, project_id, COALESCE(key, ''), content, tags, category, source, created_by, created_at, updated_at, revision
+			SELECT `+insightColumns+`
 			FROM insights
 			WHERE project_id = $1 AND id = $2 AND deleted_at IS NULL`,
 			p.ProjectID, p.InsightID)
 	} else {
 		row = tx.QueryRow(ctx, `
-			SELECT id, project_id, COALESCE(key, ''), content, tags, category, source, created_by, created_at, updated_at, revision
+			SELECT `+insightColumns+`
 			FROM insights
 			WHERE project_id = $1 AND key = $2 AND deleted_at IS NULL`,
 			p.ProjectID, p.Key)
@@ -1254,7 +1255,8 @@ func (s *Store) GetInsight(ctx context.Context, p store.GetInsightParams) (*stor
 		return nil, fmt.Errorf("count insight links: %w", err)
 	}
 	linkRows, err := tx.Query(ctx, `
-		SELECT links.target_key, COALESCE(target.id::text, ''), COALESCE(target.category, ''), target.updated_at
+		SELECT links.target_key, COALESCE(target.id::text, ''), COALESCE(target.title, ''),
+		       COALESCE(target.category, ''), COALESCE(target.status, ''), target.updated_at
 		FROM insight_links links
 		LEFT JOIN insights target
 		  ON target.project_id = $2
@@ -1271,7 +1273,7 @@ func (s *Store) GetInsight(ctx context.Context, p store.GetInsightParams) (*stor
 		var link store.InsightLinkReference
 		var id string
 		var updatedAt *time.Time
-		if err := linkRows.Scan(&link.TargetKey, &id, &link.Category, &updatedAt); err != nil {
+		if err := linkRows.Scan(&link.TargetKey, &id, &link.Title, &link.Category, &link.Status, &updatedAt); err != nil {
 			return nil, fmt.Errorf("scan insight link: %w", err)
 		}
 		if id != "" {
@@ -1301,7 +1303,8 @@ func (s *Store) GetInsight(ctx context.Context, p store.GetInsightParams) (*stor
 			return nil, fmt.Errorf("count insight backlinks: %w", err)
 		}
 		backlinkRows, err := tx.Query(ctx, `
-			SELECT source.id, COALESCE(source.key, ''), source.category, source.updated_at
+			SELECT source.id, COALESCE(source.key, ''), COALESCE(source.title, ''),
+			       source.category, source.status, source.updated_at
 			FROM insight_links links
 			JOIN insights source ON source.id = links.source_insight_id
 			WHERE links.target_key = $1
@@ -1315,7 +1318,7 @@ func (s *Store) GetInsight(ctx context.Context, p store.GetInsightParams) (*stor
 		defer backlinkRows.Close()
 		for backlinkRows.Next() {
 			var backlink store.InsightBacklink
-			if err := backlinkRows.Scan(&backlink.ID, &backlink.Key, &backlink.Category, &backlink.UpdatedAt); err != nil {
+			if err := backlinkRows.Scan(&backlink.ID, &backlink.Key, &backlink.Title, &backlink.Category, &backlink.Status, &backlink.UpdatedAt); err != nil {
 				return nil, fmt.Errorf("scan insight backlink: %w", err)
 			}
 			detail.Backlinks = append(detail.Backlinks, backlink)
@@ -1396,13 +1399,113 @@ func syncInsightContentTx(ctx context.Context, db dbtx, insight *store.Insight) 
 			TargetKey: target,
 		})
 	}
-	sort.Slice(insight.LinkWarnings, func(i, j int) bool {
-		if insight.LinkWarnings[i].TargetKey == insight.LinkWarnings[j].TargetKey {
-			return insight.LinkWarnings[i].Code < insight.LinkWarnings[j].Code
-		}
-		return insight.LinkWarnings[i].TargetKey < insight.LinkWarnings[j].TargetKey
-	})
+	sortInsightWarnings(insight.LinkWarnings)
 	return insight, nil
+}
+
+func sortInsightWarnings(warnings []store.InsightLinkWarning) {
+	sort.Slice(warnings, func(i, j int) bool {
+		if warnings[i].TargetKey == warnings[j].TargetKey {
+			return warnings[i].Code < warnings[j].Code
+		}
+		return warnings[i].TargetKey < warnings[j].TargetKey
+	})
+}
+
+func appendSupersedingWarningTx(ctx context.Context, db dbtx, insight *store.Insight) error {
+	if insight.Status != store.InsightStatusSuperseded || insight.SupersededBy == "" {
+		return nil
+	}
+	var targetStatus string
+	err := db.QueryRow(ctx, `
+		SELECT status
+		FROM insights
+		WHERE project_id = $1 AND key = $2 AND deleted_at IS NULL`,
+		insight.ProjectID, insight.SupersededBy).Scan(&targetStatus)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		insight.LinkWarnings = append(insight.LinkWarnings, store.InsightLinkWarning{
+			Code:      store.InsightWarningUnresolvedSuperseding,
+			TargetKey: insight.SupersededBy,
+		})
+	case err != nil:
+		return fmt.Errorf("check superseding insight key: %w", err)
+	case targetStatus != store.InsightStatusActive:
+		insight.LinkWarnings = append(insight.LinkWarnings, store.InsightLinkWarning{
+			Code:      store.InsightWarningInactiveSuperseding,
+			TargetKey: insight.SupersededBy,
+		})
+	default:
+		return nil
+	}
+	sortInsightWarnings(insight.LinkWarnings)
+	return nil
+}
+
+func normalizeInsightTitle(raw string) (string, error) {
+	trimmed := strings.Trim(raw, " \t\r\n")
+	if utf8.RuneCountInString(trimmed) > store.MaxInsightTitleChars {
+		return "", store.ErrInvalidInsightTitle
+	}
+	return trimmed, nil
+}
+
+func resolveInsightLifecycle(key, currentStatus, currentSupersededBy, reqStatus string, reqSupersededBy *string) (string, string, error) {
+	status := currentStatus
+	if reqStatus != "" {
+		if !store.IsValidInsightStatus(reqStatus) {
+			return "", "", store.ErrInvalidInsightStatus
+		}
+		status = reqStatus
+	}
+	var supersededBy string
+	if reqSupersededBy != nil {
+		trimmed := strings.Trim(*reqSupersededBy, " \t\r\n")
+		if trimmed != "" {
+			if status != store.InsightStatusSuperseded {
+				return "", "", store.ErrInvalidSupersededBy
+			}
+			if key != "" && trimmed == key {
+				return "", "", store.ErrInvalidSupersededBy
+			}
+		}
+		supersededBy = trimmed
+	} else if status == store.InsightStatusSuperseded {
+		supersededBy = currentSupersededBy
+	}
+	return status, supersededBy, nil
+}
+
+func effectiveInsightStatuses(statuses []string) ([]string, error) {
+	if len(statuses) == 0 {
+		return []string{store.InsightStatusActive}, nil
+	}
+	out := make([]string, 0, len(statuses))
+	for _, s := range statuses {
+		if !store.IsValidInsightStatus(s) {
+			return nil, store.ErrInvalidInsightStatus
+		}
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+func validateInsightCategories(categories []string) ([]string, error) {
+	if len(categories) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(categories))
+	for _, c := range categories {
+		if !store.IsValidInsightCategory(c) {
+			return nil, store.ErrInvalidInsightCategory
+		}
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 func syncInsightLinksTx(ctx context.Context, db dbtx, sourceID uuid.UUID, targets []string) error {
@@ -1459,10 +1562,11 @@ func unresolvedInsightLinksTx(ctx context.Context, db dbtx, sourceID, projectID 
 	return targets, nil
 }
 
+const insightColumns = `id, project_id, COALESCE(key, '') AS key, COALESCE(title, '') AS title, content, tags, category, source, status, COALESCE(superseded_by, '') AS superseded_by, created_by, created_at, updated_at, verified_at, revision`
+
 func getInsightByKeyForUpdateTx(ctx context.Context, db dbtx, projectID uuid.UUID, key string) (*store.Insight, error) {
 	return scanInsight(db.QueryRow(ctx, `
-		SELECT id, project_id, COALESCE(key, ''), content, tags, category, source,
-		       created_by, created_at, updated_at, revision
+		SELECT `+insightColumns+`
 		FROM insights
 		WHERE project_id = $1 AND key = $2 AND deleted_at IS NULL
 		FOR UPDATE`, projectID, key))
@@ -1477,25 +1581,60 @@ func updateInsightByKeyTx(ctx context.Context, db dbtx, current *store.Insight, 
 	if category == "" {
 		category = "general"
 	}
+	if !store.IsValidInsightCategory(category) {
+		return nil, store.ErrInvalidInsightCategory
+	}
 	source := p.Source
 	if source == "" {
 		source = "user"
+	}
+	title := current.Title
+	if p.Title != nil {
+		var err error
+		title, err = normalizeInsightTitle(*p.Title)
+		if err != nil {
+			return nil, err
+		}
+	}
+	status, supersededBy, err := resolveInsightLifecycle(current.Key, current.Status, current.SupersededBy, p.Status, p.SupersededBy)
+	if err != nil {
+		return nil, err
 	}
 	if err := checkExpectedRevision(p.ExpectedRevision, current.Revision); err != nil {
 		return nil, err
 	}
 	contentChanged := current.Content != p.Content
-	if !contentChanged && slices.Equal(current.Tags, tags) && current.Category == category && current.Source == source {
-		return syncInsightContentTx(ctx, db, current)
+	metadataChanged := current.Title != title || !slices.Equal(current.Tags, tags) ||
+		current.Category != category || current.Source != source ||
+		current.Status != status || current.SupersededBy != supersededBy
+	if !contentChanged && !metadataChanged {
+		insight := current
+		if p.Verify {
+			insight, err = touchInsightVerifiedAtTx(ctx, db, current.ID, current.Revision)
+			if err != nil {
+				return nil, err
+			}
+		}
+		insight, err = syncInsightContentTx(ctx, db, insight)
+		if err != nil {
+			return nil, err
+		}
+		if err := appendSupersedingWarningTx(ctx, db, insight); err != nil {
+			return nil, err
+		}
+		return insight, nil
 	}
+	updateVerified := contentChanged || p.Verify
 	row := db.QueryRow(ctx, `
 		UPDATE insights
-		SET content = $3, tags = $4, category = $5, source = $6,
-		    updated_at = now(), revision = revision + 1
+		SET title = NULLIF($3, ''), content = $4, tags = $5, category = $6, source = $7,
+		    status = $8, superseded_by = NULLIF($9, ''),
+		    updated_at = now(),
+		    verified_at = CASE WHEN $10 THEN now() ELSE verified_at END,
+		    revision = revision + 1
 		WHERE id = $1 AND revision = $2 AND deleted_at IS NULL
-		RETURNING id, project_id, COALESCE(key, ''), content, tags, category, source,
-		          created_by, created_at, updated_at, revision`,
-		current.ID, current.Revision, p.Content, tags, category, source)
+		RETURNING `+insightColumns,
+		current.ID, current.Revision, title, p.Content, tags, category, source, status, supersededBy, updateVerified)
 	insight, err := scanInsight(row)
 	if err != nil {
 		return nil, err
@@ -1505,10 +1644,22 @@ func updateInsightByKeyTx(ctx context.Context, db dbtx, current *store.Insight, 
 	if err != nil {
 		return nil, err
 	}
+	if err := appendSupersedingWarningTx(ctx, db, insight); err != nil {
+		return nil, err
+	}
 	if err := insertInsightRevisionTx(ctx, db, insight.ID, "update", p.CreatedBy); err != nil {
 		return nil, err
 	}
 	return insight, nil
+}
+
+func touchInsightVerifiedAtTx(ctx context.Context, db dbtx, id uuid.UUID, revision int) (*store.Insight, error) {
+	return scanInsight(db.QueryRow(ctx, `
+		UPDATE insights
+		SET verified_at = now()
+		WHERE id = $1 AND revision = $2 AND deleted_at IS NULL
+		RETURNING `+insightColumns,
+		id, revision))
 }
 
 func createInsightTx(ctx context.Context, db dbtx, p store.WriteInsightParams) (*store.Insight, error) {
@@ -1520,23 +1671,40 @@ func createInsightTx(ctx context.Context, db dbtx, p store.WriteInsightParams) (
 	if category == "" {
 		category = "general"
 	}
+	if !store.IsValidInsightCategory(category) {
+		return nil, store.ErrInvalidInsightCategory
+	}
 	source := p.Source
 	if source == "" {
 		source = "user"
 	}
+	var title string
+	if p.Title != nil {
+		var err error
+		title, err = normalizeInsightTitle(*p.Title)
+		if err != nil {
+			return nil, err
+		}
+	}
+	status, supersededBy, err := resolveInsightLifecycle(p.Key, store.InsightStatusActive, "", p.Status, p.SupersededBy)
+	if err != nil {
+		return nil, err
+	}
 	row := db.QueryRow(ctx, `
-		INSERT INTO insights (project_id, key, content, tags, category, source, created_by)
-		VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7)
+		INSERT INTO insights (project_id, key, title, content, tags, category, source, status, superseded_by, created_by)
+		VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), $4, $5, $6, $7, $8, NULLIF($9, ''), $10)
 		ON CONFLICT (project_id, key) WHERE key IS NOT NULL AND deleted_at IS NULL DO NOTHING
-		RETURNING id, project_id, COALESCE(key, ''), content, tags, category, source,
-		          created_by, created_at, updated_at, revision`,
-		p.ProjectID, p.Key, p.Content, tags, category, source, p.CreatedBy)
+		RETURNING `+insightColumns,
+		p.ProjectID, p.Key, title, p.Content, tags, category, source, status, supersededBy, p.CreatedBy)
 	insight, err := scanInsight(row)
 	if err != nil {
 		return nil, err
 	}
 	insight, err = syncInsightContentTx(ctx, db, insight)
 	if err != nil {
+		return nil, err
+	}
+	if err := appendSupersedingWarningTx(ctx, db, insight); err != nil {
 		return nil, err
 	}
 	if err := insertInsightRevisionTx(ctx, db, insight.ID, "create", p.CreatedBy); err != nil {
@@ -1552,9 +1720,9 @@ func insertInsightRevisionTx(ctx context.Context, db dbtx, insightID uuid.UUID, 
 	}
 	_, err := db.Exec(ctx, `
 		INSERT INTO insight_revisions (
-			insight_id, revision, operation, key, content, tags, category, source, deleted_at, changed_by
+			insight_id, revision, operation, key, title, content, tags, category, source, status, superseded_by, deleted_at, changed_by
 		)
-		SELECT id, revision, $2, key, content, tags, category, source, deleted_at, $3
+		SELECT id, revision, $2, key, title, content, tags, category, source, status, superseded_by, deleted_at, $3
 		FROM insights
 		WHERE id = $1`, insightID, operation, actor)
 	if err != nil {
@@ -1579,8 +1747,9 @@ func (s *Store) ListInsightHistory(ctx context.Context, p store.ListInsightHisto
 
 	query := `
 		SELECT insight.id::text, COALESCE(insight.key, ''), insight.revision, insight.deleted_at,
-		       history.revision, history.operation, COALESCE(history.key, ''), history.content,
-		       history.tags, history.category, history.source, history.deleted_at,
+		       history.revision, history.operation, COALESCE(history.key, ''), COALESCE(history.title, ''),
+		       history.content, history.tags, history.category, history.source,
+		       history.status, COALESCE(history.superseded_by, ''), history.deleted_at,
 		       COALESCE(history.changed_by::text, ''), history.changed_at
 		FROM insights insight
 		JOIN insight_revisions history ON history.insight_id = insight.id
@@ -1606,8 +1775,9 @@ func (s *Store) ListInsightHistory(ctx context.Context, p store.ListInsightHisto
 		revision := &store.InsightRevision{}
 		if err := rows.Scan(
 			&insightID, &page.Key, &page.CurrentRevision, &page.DeletedAt,
-			&revision.Revision, &revision.Operation, &revision.Key, &revision.Content,
-			&revision.Tags, &revision.Category, &revision.Source, &deletedAt,
+			&revision.Revision, &revision.Operation, &revision.Key, &revision.Title,
+			&revision.Content, &revision.Tags, &revision.Category, &revision.Source,
+			&revision.Status, &revision.SupersededBy, &deletedAt,
 			&changedBy, &revision.ChangedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan insight history: %w", err)
@@ -1663,7 +1833,19 @@ func (s *Store) ListInsightHistory(ctx context.Context, p store.ListInsightHisto
 func (s *Store) SearchInsights(ctx context.Context, p store.SearchInsightsParams) (*store.InsightSearchPage, error) {
 	s.logger(ctx).DebugContext(ctx, "searching insights", slog.String("project_id", p.ProjectID.String()), slog.Int("query_length", len(p.Query)), slog.String("query_mode", string(p.QueryMode)), slog.Int("tag_count", len(p.Tags)), slog.String("tag_mode", string(p.TagMode)), slog.Int("limit", p.Limit), slog.Bool("after_cursor", p.After != nil), slog.Int("exclude_count", len(p.ExcludeIDs)), slog.Int("projection", int(p.Projection)))
 
+	statuses, err := effectiveInsightStatuses(p.Statuses)
+	if err != nil {
+		return nil, err
+	}
+	categories, err := validateInsightCategories(p.Categories)
+	if err != nil {
+		return nil, err
+	}
 	if p.Limit <= 0 {
+		return &store.InsightSearchPage{}, nil
+	}
+	sqlMode, queryText, ok := prepareSearchQuery(p.Query, p.QueryMode)
+	if !ok {
 		return &store.InsightSearchPage{}, nil
 	}
 
@@ -1671,21 +1853,27 @@ func (s *Store) SearchInsights(ctx context.Context, p store.SearchInsightsParams
 		WITH search_query AS (
 			SELECT CASE
 				WHEN $3 = 'web' THEN websearch_to_tsquery('english', $2)
+				WHEN $3 = 'tsquery' THEN to_tsquery('english', $2)
 				ELSE plainto_tsquery('english', $2)
 			END AS query
 		), ranked AS MATERIALIZED (
-		SELECT id, project_id, COALESCE(key, '') AS key, content, tags, category, source, created_by, created_at, updated_at, revision, ranking.rank
+		SELECT ` + insightColumns + `, ranking.rank
 		FROM insights
 		CROSS JOIN search_query
-		CROSS JOIN LATERAL (SELECT ts_rank(search_vector, search_query.query) AS rank) ranking
+		CROSS JOIN LATERAL (SELECT ts_rank(search_vector, search_query.query, 1) AS rank) ranking
 		WHERE project_id = $1
 		  AND deleted_at IS NULL
+		  AND status = ANY($6::text[])
 		  AND search_vector @@ search_query.query
 		  AND (COALESCE(cardinality($4::text[]), 0) = 0 OR CASE
 			WHEN $5 = 'any' THEN tags && $4
 			ELSE tags @> $4
 		  END)`
-	args := []any{p.ProjectID, p.Query, p.QueryMode, p.Tags, p.TagMode}
+	args := []any{p.ProjectID, queryText, sqlMode, p.Tags, p.TagMode, statuses}
+	if len(categories) > 0 {
+		args = append(args, categories)
+		query += fmt.Sprintf(" AND category = ANY($%d::text[])", len(args))
+	}
 	if len(p.ExcludeIDs) > 0 {
 		args = append(args, p.ExcludeIDs)
 		query += fmt.Sprintf(" AND NOT (id = ANY($%d::uuid[]))", len(args))
@@ -1708,9 +1896,10 @@ func (s *Store) SearchInsights(ctx context.Context, p store.SearchInsightsParams
 	args = append(args, headlineOptions)
 	headlineOptionsParam := len(args)
 	query += fmt.Sprintf(`
-		SELECT id, project_id, key,
+		SELECT id, project_id, key, title,
 			CASE WHEN $%d THEN '' ELSE content END,
-			tags, category, source, created_by, created_at, updated_at, revision,
+			tags, category, source, status, superseded_by,
+			created_by, created_at, updated_at, verified_at, revision,
 			CASE WHEN $%d THEN ts_headline('english', content, search_query.query, $%d) ELSE '' END,
 			rank
 		FROM ranked
@@ -1732,7 +1921,7 @@ func (s *Store) SearchInsights(ctx context.Context, p store.SearchInsightsParams
 		var idStr, projectIDStr, createdByStr string
 		item := rankedInsight{hit: &store.InsightSearchHit{Insight: &store.Insight{}}}
 		f := item.hit.Insight
-		if err := rows.Scan(&idStr, &projectIDStr, &f.Key, &f.Content, &f.Tags, &f.Category, &f.Source, &createdByStr, &f.CreatedAt, &f.UpdatedAt, &f.Revision, &item.hit.Snippet, &item.rank); err != nil {
+		if err := rows.Scan(&idStr, &projectIDStr, &f.Key, &f.Title, &f.Content, &f.Tags, &f.Category, &f.Source, &f.Status, &f.SupersededBy, &createdByStr, &f.CreatedAt, &f.UpdatedAt, &f.VerifiedAt, &f.Revision, &item.hit.Snippet, &item.rank); err != nil {
 			return nil, fmt.Errorf("scan insight search result: %w", err)
 		}
 		item.hit.Snippet = truncateUTF8(item.hit.Snippet, snippetMaxBytes)
@@ -1764,6 +1953,46 @@ func (s *Store) SearchInsights(ctx context.Context, p store.SearchInsightsParams
 	return page, nil
 }
 
+func prepareSearchQuery(raw string, mode store.SearchQueryMode) (sqlMode, queryText string, ok bool) {
+	switch mode {
+	case store.SearchQueryModeWeb:
+		return "web", raw, true
+	case store.SearchQueryModePrefix:
+		if hasWebSearchSyntax(raw) {
+			return "web", raw, true
+		}
+		tokens := extractSearchTokens(raw)
+		if len(tokens) == 0 {
+			return "", "", false
+		}
+		tokens[len(tokens)-1] += ":*"
+		return "tsquery", strings.Join(tokens, " & "), true
+	default:
+		return "all", raw, true
+	}
+}
+
+func hasWebSearchSyntax(raw string) bool {
+	if strings.ContainsRune(raw, '"') {
+		return true
+	}
+	for _, field := range strings.Fields(raw) {
+		if field == "OR" {
+			return true
+		}
+		if len(field) > 1 && field[0] == '-' {
+			return true
+		}
+	}
+	return false
+}
+
+func extractSearchTokens(raw string) []string {
+	return strings.FieldsFunc(raw, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+}
+
 func truncateUTF8(value string, maxBytes int) string {
 	if len(value) <= maxBytes {
 		return value
@@ -1776,21 +2005,60 @@ func truncateUTF8(value string, maxBytes int) string {
 	return value[:end] + marker
 }
 
+func leadingSnippet(content string, maxWords, maxBytes int) string {
+	words := strings.Fields(content)
+	if len(words) == 0 {
+		return ""
+	}
+	truncated := len(words) > maxWords
+	if truncated {
+		words = words[:maxWords]
+	}
+	text := strings.Join(words, " ")
+	if truncated && len(text)+len("…") <= maxBytes {
+		return text + "…"
+	}
+	return truncateUTF8(text, maxBytes)
+}
+
 func (s *Store) ListInsights(ctx context.Context, p store.ListInsightsParams) (*store.InsightPage, error) {
 	s.logger(ctx).DebugContext(ctx, "listing insights", slog.String("project_id", p.ProjectID.String()), slog.Bool("tag_filter", p.Tag != ""), slog.Int("limit", p.Limit), slog.Bool("after_cursor", p.After != nil))
 
+	statuses, err := effectiveInsightStatuses(p.Statuses)
+	if err != nil {
+		return nil, err
+	}
+	categories, err := validateInsightCategories(p.Categories)
+	if err != nil {
+		return nil, err
+	}
+	switch p.Keyed {
+	case "", store.InsightKeyedAll, store.InsightKeyedOnly, store.InsightKeyedUnkeyed:
+	default:
+		return nil, store.ErrInvalidKeyedFilter
+	}
 	if p.Limit <= 0 {
 		return &store.InsightPage{}, nil
 	}
 
 	query := `
-		SELECT id, project_id, COALESCE(key, ''), content, tags, category, source, created_by, created_at, updated_at, revision
+		SELECT ` + insightColumns + `
 		FROM insights
-		WHERE project_id = $1 AND deleted_at IS NULL`
-	args := []any{p.ProjectID}
+		WHERE project_id = $1 AND deleted_at IS NULL AND status = ANY($2::text[])`
+	args := []any{p.ProjectID, statuses}
 	if p.Tag != "" {
 		args = append(args, p.Tag)
 		query += fmt.Sprintf(" AND tags @> ARRAY[$%d::text]", len(args))
+	}
+	if len(categories) > 0 {
+		args = append(args, categories)
+		query += fmt.Sprintf(" AND category = ANY($%d::text[])", len(args))
+	}
+	switch p.Keyed {
+	case store.InsightKeyedOnly:
+		query += " AND key IS NOT NULL"
+	case store.InsightKeyedUnkeyed:
+		query += " AND key IS NULL"
 	}
 	if p.After != nil {
 		args = append(args, p.After.UpdatedAt, p.After.ID)
@@ -1815,17 +2083,27 @@ func (s *Store) ListInsights(ctx context.Context, p store.ListInsightsParams) (*
 		last := page.Insights[len(page.Insights)-1]
 		page.NextCursor = &store.InsightListCursor{UpdatedAt: last.UpdatedAt, ID: last.ID}
 	}
+	if p.Projection != store.InsightSearchProjectionFull {
+		maxWords, maxBytes := 40, store.MaxInsightSearchSnippetBytes
+		if p.Projection == store.InsightSearchProjectionBrief {
+			maxWords, maxBytes = 20, store.MaxInsightSearchBriefSnippetBytes
+		}
+		for _, item := range page.Insights {
+			item.Snippet = leadingSnippet(item.Content, maxWords, maxBytes)
+			item.Content = ""
+		}
+	}
 	return page, nil
 }
 
-// ListTags returns tags for a project ordered by usage frequency.
+// ListTags returns tags for active insights in a project ordered by usage frequency.
 func (s *Store) ListTags(ctx context.Context, projectID uuid.UUID, limit int) ([]store.TagCount, error) {
 	s.logger(ctx).DebugContext(ctx, "listing tags", slog.String("project_id", projectID.String()), slog.Int("limit", limit))
 
 	rows, err := s.pool.Query(ctx, `
 		SELECT unnest(tags) AS tag, count(*) AS cnt
 		FROM insights
-		WHERE project_id = $1 AND deleted_at IS NULL
+		WHERE project_id = $1 AND deleted_at IS NULL AND status = 'active'
 		GROUP BY tag
 		ORDER BY cnt DESC
 		LIMIT $2`,
@@ -1851,10 +2129,13 @@ func (s *Store) GetProjectDashboard(ctx context.Context, projectID uuid.UUID, lo
 
 	out := &store.ProjectDashboard{}
 	if err := s.pool.QueryRow(ctx, `
-		SELECT count(*)
+		SELECT
+			count(*) FILTER (WHERE status = 'active'),
+			count(*) FILTER (WHERE status = 'archived'),
+			count(*) FILTER (WHERE status = 'superseded')
 		FROM insights
 		WHERE project_id = $1 AND deleted_at IS NULL`,
-		projectID).Scan(&out.TotalInsights); err != nil {
+		projectID).Scan(&out.TotalInsights, &out.ArchivedCount, &out.SupersededCount); err != nil {
 		return nil, fmt.Errorf("count insights: %w", err)
 	}
 
@@ -1862,7 +2143,7 @@ func (s *Store) GetProjectDashboard(ctx context.Context, projectID uuid.UUID, lo
 	out.CategoryCounts, err = s.countBuckets(ctx, `
 		SELECT category, count(*)
 		FROM insights
-		WHERE project_id = $1 AND deleted_at IS NULL
+		WHERE project_id = $1 AND deleted_at IS NULL AND status = 'active'
 		GROUP BY category
 		ORDER BY count(*) DESC, category`, projectID)
 	if err != nil {
@@ -1872,7 +2153,7 @@ func (s *Store) GetProjectDashboard(ctx context.Context, projectID uuid.UUID, lo
 	out.SourceCounts, err = s.countBuckets(ctx, `
 		SELECT source, count(*)
 		FROM insights
-		WHERE project_id = $1 AND deleted_at IS NULL
+		WHERE project_id = $1 AND deleted_at IS NULL AND status = 'active'
 		GROUP BY source
 		ORDER BY count(*) DESC, source`, projectID)
 	if err != nil {
@@ -1882,7 +2163,7 @@ func (s *Store) GetProjectDashboard(ctx context.Context, projectID uuid.UUID, lo
 	out.TopTags, err = s.countBuckets(ctx, `
 		SELECT unnest(tags) AS tag, count(*) AS cnt
 		FROM insights
-		WHERE project_id = $1 AND deleted_at IS NULL
+		WHERE project_id = $1 AND deleted_at IS NULL AND status = 'active'
 		GROUP BY tag
 		ORDER BY cnt DESC, tag
 		LIMIT 12`, projectID)
@@ -2131,10 +2412,38 @@ func (s *Store) UpdateInsight(ctx context.Context, p store.UpdateInsightParams) 
 	if p.Tags != nil {
 		tags = p.Tags
 	}
+	title := current.Title
+	if p.Title != nil {
+		title, err = normalizeInsightTitle(*p.Title)
+		if err != nil {
+			return nil, err
+		}
+	}
+	category := current.Category
+	if p.Category != "" {
+		if !store.IsValidInsightCategory(p.Category) {
+			return nil, store.ErrInvalidInsightCategory
+		}
+		category = p.Category
+	}
+	status, supersededBy, err := resolveInsightLifecycle(current.Key, current.Status, current.SupersededBy, p.Status, p.SupersededBy)
+	if err != nil {
+		return nil, err
+	}
 	contentChanged := content != current.Content
-	if !contentChanged && slices.Equal(tags, current.Tags) {
+	metadataChanged := title != current.Title || !slices.Equal(tags, current.Tags) ||
+		category != current.Category || status != current.Status || supersededBy != current.SupersededBy
+	supersedingChanged := status != current.Status || supersededBy != current.SupersededBy
+	if !contentChanged && !metadataChanged {
+		insight := current
+		if p.Verify {
+			insight, err = touchInsightVerifiedAtTx(ctx, tx, current.ID, current.Revision)
+			if err != nil {
+				return nil, err
+			}
+		}
 		if p.Content != "" {
-			current, err = syncInsightContentTx(ctx, tx, current)
+			insight, err = syncInsightContentTx(ctx, tx, insight)
 			if err != nil {
 				return nil, err
 			}
@@ -2142,16 +2451,20 @@ func (s *Store) UpdateInsight(ctx context.Context, p store.UpdateInsightParams) 
 		if err := tx.Commit(ctx); err != nil {
 			return nil, fmt.Errorf("commit no-op update tx: %w", err)
 		}
-		return current, nil
+		return insight, nil
 	}
 
+	updateVerified := contentChanged || p.Verify
 	insight, err := scanInsight(tx.QueryRow(ctx, `
 		UPDATE insights
-		SET content = $3, tags = $4, updated_at = now(), revision = revision + 1
+		SET title = NULLIF($3, ''), content = $4, tags = $5, category = $6,
+		    status = $7, superseded_by = NULLIF($8, ''),
+		    updated_at = now(),
+		    verified_at = CASE WHEN $9 THEN now() ELSE verified_at END,
+		    revision = revision + 1
 		WHERE id = $1 AND revision = $2 AND deleted_at IS NULL
-		RETURNING id, project_id, COALESCE(key, ''), content, tags, category, source,
-		          created_by, created_at, updated_at, revision`,
-		current.ID, current.Revision, content, tags))
+		RETURNING `+insightColumns,
+		current.ID, current.Revision, title, content, tags, category, status, supersededBy, updateVerified))
 	if err != nil {
 		return nil, err
 	}
@@ -2159,6 +2472,11 @@ func (s *Store) UpdateInsight(ctx context.Context, p store.UpdateInsightParams) 
 		insight.ContentChanged = contentChanged
 		insight, err = syncInsightContentTx(ctx, tx, insight)
 		if err != nil {
+			return nil, err
+		}
+	}
+	if supersedingChanged || p.Content != "" {
+		if err := appendSupersedingWarningTx(ctx, tx, insight); err != nil {
 			return nil, err
 		}
 	}
@@ -2173,8 +2491,7 @@ func (s *Store) UpdateInsight(ctx context.Context, p store.UpdateInsightParams) 
 
 func getInsightForUpdateTx(ctx context.Context, db dbtx, orgID, insightID uuid.UUID) (*store.Insight, error) {
 	return scanInsight(db.QueryRow(ctx, `
-		SELECT id, project_id, COALESCE(key, ''), content, tags, category, source,
-		       created_by, created_at, updated_at, revision
+		SELECT `+insightColumns+`
 		FROM insights
 		WHERE id = $1 AND deleted_at IS NULL
 		  AND project_id IN (SELECT id FROM projects WHERE org_id = $2)
@@ -2244,10 +2561,10 @@ func (s *Store) RestoreInsight(ctx context.Context, p store.RestoreInsightParams
 
 	target := &store.InsightRevision{InsightID: current.ID, Revision: p.TargetRevision}
 	err = tx.QueryRow(ctx, `
-		SELECT COALESCE(key, ''), content, tags, category, source
+		SELECT COALESCE(key, ''), COALESCE(title, ''), content, tags, category, source, status, COALESCE(superseded_by, '')
 		FROM insight_revisions
 		WHERE insight_id = $1 AND revision = $2`, current.ID, p.TargetRevision).Scan(
-		&target.Key, &target.Content, &target.Tags, &target.Category, &target.Source,
+		&target.Key, &target.Title, &target.Content, &target.Tags, &target.Category, &target.Source, &target.Status, &target.SupersededBy,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, store.ErrInsightRevisionNotFound
@@ -2256,10 +2573,14 @@ func (s *Store) RestoreInsight(ctx context.Context, p store.RestoreInsightParams
 		return nil, fmt.Errorf("get restore target: %w", err)
 	}
 
-	if !deleted && current.Key == target.Key && current.Content == target.Content &&
-		slices.Equal(current.Tags, target.Tags) && current.Category == target.Category && current.Source == target.Source {
+	if !deleted && current.Key == target.Key && current.Title == target.Title && current.Content == target.Content &&
+		slices.Equal(current.Tags, target.Tags) && current.Category == target.Category && current.Source == target.Source &&
+		current.Status == target.Status && current.SupersededBy == target.SupersededBy {
 		current, err = syncInsightContentTx(ctx, tx, current)
 		if err != nil {
+			return nil, err
+		}
+		if err := appendSupersedingWarningTx(ctx, tx, current); err != nil {
 			return nil, err
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -2270,12 +2591,12 @@ func (s *Store) RestoreInsight(ctx context.Context, p store.RestoreInsightParams
 
 	insight, err := scanInsight(tx.QueryRow(ctx, `
 		UPDATE insights
-		SET key = NULLIF($3, ''), content = $4, tags = $5, category = $6, source = $7,
-		    deleted_at = NULL, updated_at = now(), revision = revision + 1
+		SET key = NULLIF($3, ''), title = NULLIF($4, ''), content = $5, tags = $6, category = $7, source = $8,
+		    status = $9, superseded_by = NULLIF($10, ''),
+		    deleted_at = NULL, updated_at = now(), verified_at = now(), revision = revision + 1
 		WHERE id = $1 AND revision = $2
-		RETURNING id, project_id, COALESCE(key, ''), content, tags, category, source,
-		          created_by, created_at, updated_at, revision`,
-		current.ID, current.Revision, target.Key, target.Content, target.Tags, target.Category, target.Source))
+		RETURNING `+insightColumns,
+		current.ID, current.Revision, target.Key, target.Title, target.Content, target.Tags, target.Category, target.Source, target.Status, target.SupersededBy))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "insights_project_key_live" {
@@ -2286,6 +2607,9 @@ func (s *Store) RestoreInsight(ctx context.Context, p store.RestoreInsightParams
 	insight.ContentChanged = insight.Content != current.Content
 	insight, err = syncInsightContentTx(ctx, tx, insight)
 	if err != nil {
+		return nil, err
+	}
+	if err := appendSupersedingWarningTx(ctx, tx, insight); err != nil {
 		return nil, err
 	}
 	if err := insertInsightRevisionTx(ctx, tx, insight.ID, "restore", p.ChangedBy); err != nil {
@@ -2300,8 +2624,7 @@ func (s *Store) RestoreInsight(ctx context.Context, p store.RestoreInsightParams
 func getInsightForRestoreTx(ctx context.Context, db dbtx, projectID, insightID uuid.UUID) (*store.Insight, bool, error) {
 	var deleted bool
 	insight, err := scanInsightFields(db.QueryRow(ctx, `
-		SELECT id, project_id, COALESCE(key, ''), content, tags, category, source,
-		       created_by, created_at, updated_at, revision, deleted_at IS NOT NULL
+		SELECT `+insightColumns+`, deleted_at IS NOT NULL
 		FROM insights
 		WHERE id = $1 AND project_id = $2
 		FOR UPDATE`, insightID, projectID), &deleted)
@@ -2315,7 +2638,7 @@ func scanInsight(row pgx.Row) (*store.Insight, error) {
 func scanInsightFields(row pgx.Row, extra ...any) (*store.Insight, error) {
 	var idStr, projectIDStr, createdByStr string
 	f := &store.Insight{}
-	targets := []any{&idStr, &projectIDStr, &f.Key, &f.Content, &f.Tags, &f.Category, &f.Source, &createdByStr, &f.CreatedAt, &f.UpdatedAt, &f.Revision}
+	targets := []any{&idStr, &projectIDStr, &f.Key, &f.Title, &f.Content, &f.Tags, &f.Category, &f.Source, &f.Status, &f.SupersededBy, &createdByStr, &f.CreatedAt, &f.UpdatedAt, &f.VerifiedAt, &f.Revision}
 	targets = append(targets, extra...)
 	err := row.Scan(targets...)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -2342,7 +2665,7 @@ func scanInsights(rows pgx.Rows) ([]*store.Insight, error) {
 	for rows.Next() {
 		var idStr, projectIDStr, createdByStr string
 		f := &store.Insight{}
-		if err := rows.Scan(&idStr, &projectIDStr, &f.Key, &f.Content, &f.Tags, &f.Category, &f.Source, &createdByStr, &f.CreatedAt, &f.UpdatedAt, &f.Revision); err != nil {
+		if err := rows.Scan(&idStr, &projectIDStr, &f.Key, &f.Title, &f.Content, &f.Tags, &f.Category, &f.Source, &f.Status, &f.SupersededBy, &createdByStr, &f.CreatedAt, &f.UpdatedAt, &f.VerifiedAt, &f.Revision); err != nil {
 			return nil, fmt.Errorf("scan insight: %w", err)
 		}
 		var parseErr error

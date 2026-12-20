@@ -1,7 +1,7 @@
 # Dashboard application
 
 > Status: Current contract
-> Last reviewed: 2026-10-24
+> Last reviewed: 2026-12-20
 > Authority: Behavioral, compatibility, and security contract; current code and tests provide implementation evidence.
 
 The dashboard is one React application served by the Go server and backed by
@@ -100,7 +100,10 @@ caller's previous visit from older ones.
   not recognise.
 - `recent_activity` is sparse: only days with a nonzero count, ascending, dated
   `YYYY-MM-DD` in the requested zone.
-- The view also shows category, source, and top-tag distributions.
+- The view also shows category, source, and top-tag distributions. Overview
+  totals, distributions, recent insights, and `ListTags` count live `active`
+  insights only (excluding `archived`, `superseded`, and soft-deleted rows),
+  while `recent_activity` continues counting every revision operation.
 
 ## Headings
 
