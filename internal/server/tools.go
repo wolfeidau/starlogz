@@ -1264,11 +1264,24 @@ func (ms *mcpServer) insightUpdate(ctx context.Context, req *mcp.CallToolRequest
 		return nil, nil, fmt.Errorf("update insight: %w", err)
 	}
 	response := toInsightResponse(insight)
-	if insight.ContentChanged || len(insight.LinkWarnings) > 0 {
+	if insight.ContentChanged {
 		warnings := toInsightLinkWarningResponses(insight.LinkWarnings)
+		response.LinkWarnings = &warnings
+	} else if superseding := supersedingWarnings(insight.LinkWarnings); len(superseding) > 0 {
+		warnings := toInsightLinkWarningResponses(superseding)
 		response.LinkWarnings = &warnings
 	}
 	return jsonResult(response)
+}
+
+func supersedingWarnings(warnings []store.InsightLinkWarning) []store.InsightLinkWarning {
+	var out []store.InsightLinkWarning
+	for _, w := range warnings {
+		if w.Code == store.InsightWarningUnresolvedSuperseding || w.Code == store.InsightWarningInactiveSuperseding {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 func requireScope(req *mcp.CallToolRequest, scope string) error {

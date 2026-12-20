@@ -1827,6 +1827,34 @@ func TestInsightWriteAndUpdate_ReturnLinkWarnings(t *testing.T) {
 	})
 	require.False(t, tagOnly.IsError, "insight_update failed: %s", resultText(t, tagOnly))
 	require.NotContains(t, resultText(t, tagOnly), `"warnings"`)
+
+	sameContentNoOp := callTool(t, ctx, sess, "insight_update", map[string]any{
+		"id":      written.ID,
+		"content": "[[insight:still-missing]]",
+	})
+	require.False(t, sameContentNoOp.IsError, "same-content no-op failed: %s", resultText(t, sameContentNoOp))
+	require.NotContains(t, resultText(t, sameContentNoOp), `"warnings"`)
+
+	sameContentWithTag := callTool(t, ctx, sess, "insight_update", map[string]any{
+		"id":      written.ID,
+		"content": "[[insight:still-missing]]",
+		"tags":    []string{"tag-only", "extra"},
+	})
+	require.False(t, sameContentWithTag.IsError, "same-content tag update failed: %s", resultText(t, sameContentWithTag))
+	require.NotContains(t, resultText(t, sameContentWithTag), `"warnings"`)
+
+	sameContentSupersede := callTool(t, ctx, sess, "insight_update", map[string]any{
+		"id":            written.ID,
+		"content":       "[[insight:still-missing]]",
+		"status":        "superseded",
+		"superseded_by": "missing-replacement",
+	})
+	require.False(t, sameContentSupersede.IsError, "same-content supersede failed: %s", resultText(t, sameContentSupersede))
+	var superseded struct {
+		Warnings []warning `json:"warnings"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resultText(t, sameContentSupersede)), &superseded))
+	require.Equal(t, []warning{{Code: "unresolved_superseding_key", TargetKey: "missing-replacement"}}, superseded.Warnings)
 }
 
 func TestInsightGet_ReturnsBoundedRelationships(t *testing.T) {
