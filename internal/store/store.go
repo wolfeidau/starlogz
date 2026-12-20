@@ -23,14 +23,42 @@ var (
 	ErrInvalidTargetRevision   = errors.New("invalid target revision")
 	ErrInsightRevisionNotFound = errors.New("insight revision not found")
 	ErrInsightKeyConflict      = errors.New("insight key conflict")
+	ErrInvalidInsightCategory  = errors.New("invalid insight category")
+	ErrInvalidInsightStatus    = errors.New("invalid insight status")
+	ErrInvalidInsightTitle     = errors.New("invalid insight title")
+	ErrInvalidSupersededBy     = errors.New("invalid superseded_by")
+	ErrInvalidKeyedFilter      = errors.New("invalid keyed filter")
 )
 
 const (
 	MaxInsightRevision                = 1<<31 - 1
+	MaxInsightTitleChars              = 200
 	MaxInsightSearchExcludeIDs        = 100
 	MaxInsightSearchSnippetBytes      = 512
 	MaxInsightSearchBriefSnippetBytes = 256
+
+	InsightStatusActive     = "active"
+	InsightStatusArchived   = "archived"
+	InsightStatusSuperseded = "superseded"
 )
+
+func IsValidInsightCategory(category string) bool {
+	switch category {
+	case "fact", "decision", "insight", "preference", "context", "general", "plan", "analysis":
+		return true
+	default:
+		return false
+	}
+}
+
+func IsValidInsightStatus(status string) bool {
+	switch status {
+	case InsightStatusActive, InsightStatusArchived, InsightStatusSuperseded:
+		return true
+	default:
+		return false
+	}
+}
 
 type RevisionConflictError struct {
 	Expected int
@@ -166,23 +194,40 @@ type Insight struct {
 	ID             uuid.UUID
 	ProjectID      uuid.UUID
 	Key            string // empty string when no key
+	Title          string // empty string when no title
 	Content        string
+	Snippet        string // populated only for compact list projections
 	Tags           []string
 	Category       string
 	Source         string
+	Status         string
+	SupersededBy   string
 	CreatedBy      uuid.UUID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	VerifiedAt     time.Time
 	Revision       int
 	ContentChanged bool
 	LinkWarnings   []InsightLinkWarning
 }
 
+type InsightKeyedFilter string
+
+const (
+	InsightKeyedAll     InsightKeyedFilter = "all"
+	InsightKeyedOnly    InsightKeyedFilter = "keyed"
+	InsightKeyedUnkeyed InsightKeyedFilter = "unkeyed"
+)
+
 type ListInsightsParams struct {
-	ProjectID uuid.UUID
-	Tag       string
-	Limit     int
-	After     *InsightListCursor
+	ProjectID  uuid.UUID
+	Tag        string
+	Statuses   []string // empty defaults to ["active"]
+	Categories []string // empty matches all categories
+	Keyed      InsightKeyedFilter
+	Projection InsightSearchProjection
+	Limit      int
+	After      *InsightListCursor
 }
 
 type InsightListCursor struct {
@@ -196,17 +241,20 @@ type InsightPage struct {
 }
 
 type InsightRevision struct {
-	InsightID uuid.UUID
-	Revision  int
-	Operation string
-	Key       string
-	Content   string
-	Tags      []string
-	Category  string
-	Source    string
-	DeletedAt *time.Time
-	ChangedBy *uuid.UUID
-	ChangedAt time.Time
+	InsightID    uuid.UUID
+	Revision     int
+	Operation    string
+	Key          string
+	Title        string
+	Content      string
+	Tags         []string
+	Category     string
+	Source       string
+	Status       string
+	SupersededBy string
+	DeletedAt    *time.Time
+	ChangedBy    *uuid.UUID
+	ChangedAt    time.Time
 }
 
 type ListInsightHistoryParams struct {
@@ -235,6 +283,8 @@ type SearchInsightsParams struct {
 	QueryMode  SearchQueryMode
 	Tags       []string
 	TagMode    SearchTagMode
+	Statuses   []string // empty defaults to ["active"]
+	Categories []string // empty matches all categories
 	Limit      int
 	After      *InsightSearchCursor
 	ExcludeIDs []uuid.UUID
@@ -281,14 +331,18 @@ type InsightLinkReference struct {
 	TargetKey string
 	Resolved  bool
 	ID        uuid.UUID
+	Title     string
 	Category  string
+	Status    string
 	UpdatedAt time.Time
 }
 
 type InsightBacklink struct {
 	ID        uuid.UUID
 	Key       string
+	Title     string
 	Category  string
+	Status    string
 	UpdatedAt time.Time
 }
 
@@ -303,15 +357,18 @@ type InsightDetail struct {
 }
 
 const (
-	InsightLinkWarningUnresolved = "unresolved_insight_link"
-	InsightLinkWarningSelf       = "self_insight_link"
+	InsightLinkWarningUnresolved        = "unresolved_insight_link"
+	InsightLinkWarningSelf              = "self_insight_link"
+	InsightWarningUnresolvedSuperseding = "unresolved_superseding_key"
+	InsightWarningInactiveSuperseding   = "inactive_superseding_key"
 )
 
 type SearchQueryMode string
 
 const (
-	SearchQueryModeAll SearchQueryMode = "all"
-	SearchQueryModeWeb SearchQueryMode = "web"
+	SearchQueryModeAll    SearchQueryMode = "all"
+	SearchQueryModeWeb    SearchQueryMode = "web"
+	SearchQueryModePrefix SearchQueryMode = "prefix"
 )
 
 type SearchTagMode string
@@ -323,24 +380,33 @@ const (
 
 // WriteInsightParams holds the inputs for Store.WriteInsight.
 type WriteInsightParams struct {
-	ProjectID uuid.UUID
-	Key       string // empty = no stable key
-	Content   string
-	Tags      []string
-	Category  string
-	Source    string
-	CreatedBy uuid.UUID
+	ProjectID    uuid.UUID
+	Key          string // empty = no stable key
+	Title        *string
+	Content      string
+	Tags         []string
+	Category     string
+	Source       string
+	Status       string
+	SupersededBy *string
+	Verify       bool
+	CreatedBy    uuid.UUID
 	// ExpectedRevision distinguishes an omitted last-write-wins mutation from an explicit precondition.
 	ExpectedRevision *int
 }
 
 // UpdateInsightParams holds the inputs for Store.UpdateInsight.
-// Empty Content means no change. Nil Tags means no change; non-nil (including empty) replaces tags.
+// Empty Content/Category/Status means no change. Nil Tags/Title/SupersededBy means no change.
 type UpdateInsightParams struct {
 	OrgID            uuid.UUID
 	InsightID        uuid.UUID
+	Title            *string
 	Content          string
 	Tags             []string
+	Category         string
+	Status           string
+	SupersededBy     *string
+	Verify           bool
 	ChangedBy        uuid.UUID
 	ExpectedRevision *int
 }
@@ -380,12 +446,14 @@ type ActivityBucket struct {
 
 // ProjectDashboard holds read-optimized aggregate data for the project dashboard.
 type ProjectDashboard struct {
-	TotalInsights  int
-	CategoryCounts []CountBucket
-	SourceCounts   []CountBucket
-	TopTags        []CountBucket
-	RecentActivity []ActivityBucket
-	RecentInsights []*Insight
+	TotalInsights   int
+	ArchivedCount   int
+	SupersededCount int
+	CategoryCounts  []CountBucket
+	SourceCounts    []CountBucket
+	TopTags         []CountBucket
+	RecentActivity  []ActivityBucket
+	RecentInsights  []*Insight
 }
 
 // OperationsOverview contains credential-free service-wide operational data.

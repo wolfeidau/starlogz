@@ -208,9 +208,16 @@ func TestMigrateAddsInsightRevisionBaselines(t *testing.T) {
 
 	_, err = pool.Exec(ctx, `DROP TABLE insight_revisions`)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `ALTER TABLE insights DROP COLUMN revision`)
+	_, err = pool.Exec(ctx, `
+		ALTER TABLE insights
+			DROP COLUMN revision,
+			DROP COLUMN search_vector,
+			DROP COLUMN title,
+			DROP COLUMN status,
+			DROP COLUMN superseded_by,
+			DROP COLUMN verified_at`)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `DELETE FROM schema_migrations WHERE version = 19`)
+	_, err = pool.Exec(ctx, `DELETE FROM schema_migrations WHERE version IN (19, 32, 33, 34)`)
 	require.NoError(t, err)
 
 	require.NoError(t, st.Migrate(ctx, slog.New(slog.DiscardHandler)))
@@ -1638,8 +1645,8 @@ func TestGetInsight_Relationships(t *testing.T) {
 	require.Equal(t, 4, detail.LinkCount)
 	require.True(t, detail.LinksTruncated)
 	require.Equal(t, []store.InsightLinkReference{
-		{TargetKey: "alpha", Resolved: true, ID: alpha.ID, Category: "fact", UpdatedAt: alpha.UpdatedAt},
-		{TargetKey: "beta", Resolved: true, ID: beta.ID, Category: "decision", UpdatedAt: beta.UpdatedAt},
+		{TargetKey: "alpha", Resolved: true, ID: alpha.ID, Category: "fact", Status: store.InsightStatusActive, UpdatedAt: alpha.UpdatedAt},
+		{TargetKey: "beta", Resolved: true, ID: beta.ID, Category: "decision", Status: store.InsightStatusActive, UpdatedAt: beta.UpdatedAt},
 	}, detail.Links)
 	require.Zero(t, detail.BacklinkCount)
 	require.Empty(t, detail.Backlinks)
@@ -2026,7 +2033,7 @@ func TestSearchInsightsCursorDocumentsConcurrentMutationLimitation(t *testing.T)
 
 	moved := baselinePage.Hits[1].Insight
 	_, err = st.UpdateInsight(ctx, store.UpdateInsightParams{
-		OrgID: p.OrgID, InsightID: moved.ID, Tags: []string{searchTag, "moved"},
+		OrgID: p.OrgID, InsightID: moved.ID, Content: "pagination value",
 	})
 	require.NoError(t, err)
 
