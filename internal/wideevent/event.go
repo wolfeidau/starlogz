@@ -64,6 +64,7 @@ const (
 	ResultCountElevenTo50 = "11-50"
 	ResultCount51To100    = "51-100"
 	ResultCount101To200   = "101-200"
+	ResultCountOver200    = "201+"
 )
 
 type Outcome string
@@ -290,7 +291,7 @@ var (
 	}
 	allowedResultCountBuckets = map[string]struct{}{
 		ResultCountZero: {}, ResultCountOneToTen: {}, ResultCountElevenTo50: {},
-		ResultCount51To100: {}, ResultCount101To200: {},
+		ResultCount51To100: {}, ResultCount101To200: {}, ResultCountOver200: {},
 	}
 )
 

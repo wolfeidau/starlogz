@@ -97,8 +97,8 @@ transaction as the revocation.
 
 Successful `insight_history`, `insight_search`, `insight_list`, and
 `insight_audit` calls also include `result_count_bucket`. The approved buckets
-are `0`, `1-10`, `11-50`, `51-100`, and `101-200`. Failed calls omit the bucket
-because there is no valid result set. Other tools cannot include it.
+are `0`, `1-10`, `11-50`, `51-100`, `101-200`, and `201+`. Failed calls omit the
+bucket because there is no valid result set. Other tools cannot include it.
 `insight_restore` emits only its bounded tool name; target and current
 revisions, content, keys, tags, warnings, and actors are not event attributes.
 

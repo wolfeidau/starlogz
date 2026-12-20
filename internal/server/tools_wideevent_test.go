@@ -54,7 +54,7 @@ func TestTrackToolEmitsSuccessAndFailure(t *testing.T) {
 	require.Nil(t, output)
 
 	audit := trackTool(ms, wideevent.ToolInsightAudit, func(context.Context, *mcp.CallToolRequest, whoamiInput) (*mcp.CallToolResult, any, error) {
-		return &mcp.CallToolResult{}, toolEventMetadata{resultCount: 12}, nil
+		return &mcp.CallToolResult{}, toolEventMetadata{resultCount: 350}, nil
 	})
 	_, output, err = audit(t.Context(), request, whoamiInput{Telemetry: telemetryInput{Context: "Recording the tool purpose to understand progress toward the caller's stated project goal and improve service analytics safely."}})
 	require.NoError(t, err)
@@ -102,7 +102,7 @@ func TestTrackToolEmitsSuccessAndFailure(t *testing.T) {
 	}, publisher.events[2].Attributes)
 	require.Equal(t, map[string]string{
 		wideevent.AttributeTool:              wideevent.ToolInsightAudit,
-		wideevent.AttributeResultCountBucket: wideevent.ResultCountElevenTo50,
+		wideevent.AttributeResultCountBucket: wideevent.ResultCountOver200,
 	}, publisher.events[3].Attributes)
 	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightGet}, publisher.events[4].Attributes)
 	require.Equal(t, map[string]string{wideevent.AttributeTool: wideevent.ToolInsightRestore}, publisher.events[5].Attributes)
@@ -187,6 +187,8 @@ func TestResultCountBucket(t *testing.T) {
 		100: wideevent.ResultCount51To100,
 		101: wideevent.ResultCount101To200,
 		200: wideevent.ResultCount101To200,
+		201: wideevent.ResultCountOver200,
+		700: wideevent.ResultCountOver200,
 	}
 
 	for count, expected := range tests {

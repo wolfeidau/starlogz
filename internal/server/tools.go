@@ -200,8 +200,10 @@ func resultCountBucket(count int) string {
 		return wideevent.ResultCountElevenTo50
 	case count <= 100:
 		return wideevent.ResultCount51To100
-	default:
+	case count <= 200:
 		return wideevent.ResultCount101To200
+	default:
+		return wideevent.ResultCountOver200
 	}
 }
 
