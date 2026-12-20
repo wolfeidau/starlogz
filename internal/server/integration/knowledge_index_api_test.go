@@ -279,10 +279,18 @@ func TestUIServiceSearchPrefixSnippetsAndDashboardCounts(t *testing.T) {
 		"source":        "user",
 	})
 
+	callTool(t, ctx, sess, "insight_write", map[string]any{
+		"project":  "ki-ui",
+		"content":  "Keyless lambda coldstart log entry.",
+		"category": "insight",
+		"source":   "agent",
+	})
+
 	// Default UI SearchInsights uses prefix mode, filters to active, and returns sanitized <mark> snippetHtml.
 	searchResp := f.uiRequest(t, rawToken, "/starlogz.v1.UIService/SearchInsights", map[string]any{
 		"project": "ki-ui",
 		"query":   "lambd",
+		"keyed":   "keyed",
 	})
 	require.Equal(t, http.StatusOK, searchResp.StatusCode)
 	var searchBody struct {
@@ -305,6 +313,31 @@ func TestUIServiceSearchPrefixSnippetsAndDashboardCounts(t *testing.T) {
 	require.Contains(t, hit.SnippetHtml, "<mark>Lambda</mark>")
 	require.NotContains(t, hit.SnippetHtml, "<script>")
 	require.NotContains(t, hit.SnippetHtml, "<mark>raw</mark>")
+
+	// Unkeyed search returns only the keyless active hit; invalid keyed returns 400.
+	unkeyedSearchResp := f.uiRequest(t, rawToken, "/starlogz.v1.UIService/SearchInsights", map[string]any{
+		"project": "ki-ui",
+		"query":   "lambd",
+		"keyed":   "unkeyed",
+	})
+	require.Equal(t, http.StatusOK, unkeyedSearchResp.StatusCode)
+	var unkeyedSearchBody struct {
+		Insights []struct {
+			Key string `json:"key"`
+		} `json:"insights"`
+	}
+	require.NoError(t, json.NewDecoder(unkeyedSearchResp.Body).Decode(&unkeyedSearchBody))
+	_ = unkeyedSearchResp.Body.Close()
+	require.Len(t, unkeyedSearchBody.Insights, 1)
+	require.Empty(t, unkeyedSearchBody.Insights[0].Key)
+
+	invalidKeyedResp := f.uiRequest(t, rawToken, "/starlogz.v1.UIService/SearchInsights", map[string]any{
+		"project": "ki-ui",
+		"query":   "lambd",
+		"keyed":   "bogus",
+	})
+	require.Equal(t, http.StatusBadRequest, invalidKeyedResp.StatusCode)
+	_ = invalidKeyedResp.Body.Close()
 
 	// Explicit archived status filter in UI ListInsights returns the archived plan.
 	listResp := f.uiRequest(t, rawToken, "/starlogz.v1.UIService/ListInsights", map[string]any{
@@ -338,7 +371,7 @@ func TestUIServiceSearchPrefixSnippetsAndDashboardCounts(t *testing.T) {
 	}
 	require.NoError(t, json.NewDecoder(dashResp.Body).Decode(&dashBody))
 	_ = dashResp.Body.Close()
-	require.Equal(t, 1, dashBody.TotalInsights)
+	require.Equal(t, 2, dashBody.TotalInsights)
 	require.Equal(t, 1, dashBody.ArchivedCount)
 	require.Equal(t, 1, dashBody.SupersededCount)
 }

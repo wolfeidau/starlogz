@@ -1841,6 +1841,11 @@ func (s *Store) SearchInsights(ctx context.Context, p store.SearchInsightsParams
 	if err != nil {
 		return nil, err
 	}
+	switch p.Keyed {
+	case "", store.InsightKeyedAll, store.InsightKeyedOnly, store.InsightKeyedUnkeyed:
+	default:
+		return nil, store.ErrInvalidKeyedFilter
+	}
 	if p.Limit <= 0 {
 		return &store.InsightSearchPage{}, nil
 	}
@@ -1873,6 +1878,12 @@ func (s *Store) SearchInsights(ctx context.Context, p store.SearchInsightsParams
 	if len(categories) > 0 {
 		args = append(args, categories)
 		query += fmt.Sprintf(" AND category = ANY($%d::text[])", len(args))
+	}
+	switch p.Keyed {
+	case store.InsightKeyedOnly:
+		query += " AND key IS NOT NULL"
+	case store.InsightKeyedUnkeyed:
+		query += " AND key IS NULL"
 	}
 	if len(p.ExcludeIDs) > 0 {
 		args = append(args, p.ExcludeIDs)

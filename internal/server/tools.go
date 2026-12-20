@@ -1042,7 +1042,7 @@ func (ms *mcpServer) insightSearch(ctx context.Context, req *mcp.CallToolRequest
 	}
 	query := in.Query
 	tags := canonicalSearchTags(normaliseTags(in.Tags))
-	after, err := decodeInsightSearchCursor(in.Cursor, project.ID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories)
+	after, err := decodeInsightSearchCursor(in.Cursor, project.ID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories, "")
 	if err != nil {
 		return nil, nil, errInvalidCursor
 	}
@@ -1056,7 +1056,7 @@ func (ms *mcpServer) insightSearch(ctx context.Context, req *mcp.CallToolRequest
 	}
 	output := map[string]any{"insights": toInsightSearchHitResponses(page.Hits)}
 	if page.NextCursor != nil {
-		nextCursor, err := encodeInsightSearchCursor(project.ID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories, page.NextCursor)
+		nextCursor, err := encodeInsightSearchCursor(project.ID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories, "", page.NextCursor)
 		if err != nil {
 			return nil, nil, fmt.Errorf("encode next cursor: %w", err)
 		}

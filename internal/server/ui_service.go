@@ -368,6 +368,10 @@ func (s *uiService) SearchInsights(ctx context.Context, req *starlogzv1.SearchIn
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
+	keyed, err := parseInsightKeyedFilter(req.GetKeyed())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
+	}
 	query := req.GetQuery()
 	if query == "" {
 		if req.GetCursor() != "" {
@@ -380,14 +384,14 @@ func (s *uiService) SearchInsights(ctx context.Context, req *starlogzv1.SearchIn
 		limit = 50
 	}
 	tags := canonicalSearchTags(req.GetTags())
-	after, err := decodeInsightSearchCursor(req.GetCursor(), project.ID, query, queryMode, tags, store.SearchTagModeAll, nil, statuses, categories)
+	after, err := decodeInsightSearchCursor(req.GetCursor(), project.ID, query, queryMode, tags, store.SearchTagModeAll, nil, statuses, categories, keyed)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errInvalidCursor.Error())
 	}
 	page, err := s.store.SearchInsights(ctx, store.SearchInsightsParams{
 		ProjectID: project.ID, Query: query, QueryMode: queryMode,
 		Tags: tags, TagMode: store.SearchTagModeAll, Statuses: statuses, Categories: categories,
-		Limit: limit, After: after, HighlightSnippet: true,
+		Keyed: keyed, Limit: limit, After: after, HighlightSnippet: true,
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(fmt.Errorf("search insights: %w", err))
@@ -402,7 +406,7 @@ func (s *uiService) SearchInsights(ctx context.Context, req *starlogzv1.SearchIn
 	}
 	response := &starlogzv1.SearchInsightsResponse{Insights: protoInsights}
 	if page.NextCursor != nil {
-		response.NextCursor, err = encodeInsightSearchCursor(project.ID, query, queryMode, tags, store.SearchTagModeAll, nil, statuses, categories, page.NextCursor)
+		response.NextCursor, err = encodeInsightSearchCursor(project.ID, query, queryMode, tags, store.SearchTagModeAll, nil, statuses, categories, keyed, page.NextCursor)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, "internal error").WithCause(fmt.Errorf("encode next cursor: %w", err))
 		}

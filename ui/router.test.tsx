@@ -575,6 +575,22 @@ describe("list layout", () => {
     await waitFor(() => expect(pathOf(router)).toBe("/dashboard/alpha"));
   });
 
+  test("keyed scope filter is forwarded to searchInsights when searching", async () => {
+    const { calls } = setup({
+      entries: ["/dashboard/alpha?keyed=keyed&q=lambda"],
+    });
+    await screen.findByText("Search results");
+    expect(
+      screen
+        .getByRole("button", { name: "Index" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(calls.searchInsights.at(-1)).toMatchObject({
+      query: "lambda",
+      keyed: "keyed",
+    });
+  });
+
   test("hygiene tab marks active route and renders summary", async () => {
     setup({ entries: ["/dashboard/alpha/hygiene"] });
     expect(

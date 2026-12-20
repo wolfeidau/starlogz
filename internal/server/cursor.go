@@ -148,13 +148,13 @@ func insightHistoryFilterHash(projectID, insightID uuid.UUID) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-func encodeInsightSearchCursor(projectID uuid.UUID, query string, queryMode store.SearchQueryMode, tags []string, tagMode store.SearchTagMode, excludeIDs []uuid.UUID, statuses, categories []string, cursor *store.InsightSearchCursor) (string, error) {
+func encodeInsightSearchCursor(projectID uuid.UUID, query string, queryMode store.SearchQueryMode, tags []string, tagMode store.SearchTagMode, excludeIDs []uuid.UUID, statuses, categories []string, keyed store.InsightKeyedFilter, cursor *store.InsightSearchCursor) (string, error) {
 	updatedAtUS := cursor.UpdatedAt.UnixMicro()
 	rankBits := math.Float32bits(cursor.Rank)
 	payload := cursorPayload{
 		Version:     cursorVersion,
 		Kind:        insightSearchCursorKind,
-		FilterHash:  insightSearchFilterHash(projectID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories),
+		FilterHash:  insightSearchFilterHash(projectID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories, keyed),
 		RankBits:    &rankBits,
 		UpdatedAtUS: &updatedAtUS,
 		ID:          cursor.ID.String(),
@@ -166,8 +166,8 @@ func encodeInsightSearchCursor(projectID uuid.UUID, query string, queryMode stor
 	return base64.RawURLEncoding.EncodeToString(encoded), nil
 }
 
-func decodeInsightSearchCursor(value string, projectID uuid.UUID, query string, queryMode store.SearchQueryMode, tags []string, tagMode store.SearchTagMode, excludeIDs []uuid.UUID, statuses, categories []string) (*store.InsightSearchCursor, error) {
-	decoded, err := decodeCursor(value, insightSearchCursorKind, insightSearchFilterHash(projectID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories))
+func decodeInsightSearchCursor(value string, projectID uuid.UUID, query string, queryMode store.SearchQueryMode, tags []string, tagMode store.SearchTagMode, excludeIDs []uuid.UUID, statuses, categories []string, keyed store.InsightKeyedFilter) (*store.InsightSearchCursor, error) {
+	decoded, err := decodeCursor(value, insightSearchCursorKind, insightSearchFilterHash(projectID, query, queryMode, tags, tagMode, excludeIDs, statuses, categories, keyed))
 	if err != nil || decoded == nil {
 		return nil, err
 	}
@@ -246,17 +246,18 @@ func canonicalSearchExcludeIDs(ids []uuid.UUID) []uuid.UUID {
 	return slices.Compact(canonical)
 }
 
-func insightSearchFilterHash(projectID uuid.UUID, query string, queryMode store.SearchQueryMode, tags []string, tagMode store.SearchTagMode, excludeIDs []uuid.UUID, statuses, categories []string) string {
+func insightSearchFilterHash(projectID uuid.UUID, query string, queryMode store.SearchQueryMode, tags []string, tagMode store.SearchTagMode, excludeIDs []uuid.UUID, statuses, categories []string, keyed store.InsightKeyedFilter) string {
 	filter, _ := json.Marshal(struct {
-		Kind       string                `json:"operation"`
-		ProjectID  uuid.UUID             `json:"project_id"`
-		Query      string                `json:"query"`
-		QueryMode  store.SearchQueryMode `json:"query_mode"`
-		Tags       []string              `json:"tags"`
-		TagMode    store.SearchTagMode   `json:"tag_mode"`
-		ExcludeIDs []uuid.UUID           `json:"exclude_ids,omitempty"`
-		Statuses   []string              `json:"statuses,omitempty"`
-		Categories []string              `json:"categories,omitempty"`
+		Kind       string                   `json:"operation"`
+		ProjectID  uuid.UUID                `json:"project_id"`
+		Query      string                   `json:"query"`
+		QueryMode  store.SearchQueryMode    `json:"query_mode"`
+		Tags       []string                 `json:"tags"`
+		TagMode    store.SearchTagMode      `json:"tag_mode"`
+		ExcludeIDs []uuid.UUID              `json:"exclude_ids,omitempty"`
+		Statuses   []string                 `json:"statuses,omitempty"`
+		Categories []string                 `json:"categories,omitempty"`
+		Keyed      store.InsightKeyedFilter `json:"keyed,omitempty"`
 	}{
 		Kind: insightSearchCursorKind, ProjectID: projectID,
 		Query: query, QueryMode: queryMode,
@@ -264,6 +265,7 @@ func insightSearchFilterHash(projectID uuid.UUID, query string, queryMode store.
 		ExcludeIDs: canonicalSearchExcludeIDs(excludeIDs),
 		Statuses:   canonicalNonDefaultStatuses(statuses),
 		Categories: canonicalStringSet(categories),
+		Keyed:      canonicalKeyedFilter(keyed),
 	})
 	sum := sha256.Sum256(filter)
 	return base64.RawURLEncoding.EncodeToString(sum[:])

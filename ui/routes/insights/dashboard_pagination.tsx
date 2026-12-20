@@ -34,6 +34,7 @@ export function useDashboardInsightPages({
       tags: selectedTag ? [selectedTag] : [],
       statuses,
       categories,
+      keyed,
       limit: 100,
       cursor: "",
     },

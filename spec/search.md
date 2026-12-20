@@ -69,7 +69,7 @@ complete content in every search hit.
 The web and prefix modes intentionally do not expose raw PostgreSQL tsquery
 operators from caller input.
 
-## Status and category filters
+## Status, category, and key filters
 
 Both MCP `insight_search` and Connect `SearchInsights` accept optional:
 
@@ -78,6 +78,10 @@ Both MCP `insight_search` and Connect `SearchInsights` accept optional:
 - `categories`: array of valid categories (`fact`, `decision`, `insight`,
   `preference`, `context`, `general`, `plan`, `analysis`). When omitted or
   empty, search matches all categories.
+
+Connect `SearchInsights` also accepts optional `keyed` (`all`, `keyed`,
+`unkeyed`; omitted defaults to `all`) so dashboard scope filters apply
+consistently across list and search views.
 
 ## Tag modes
 

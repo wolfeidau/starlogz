@@ -303,8 +303,9 @@ type SearchInsightsParams struct {
 	QueryMode        SearchQueryMode
 	Tags             []string
 	TagMode          SearchTagMode
-	Statuses         []string // empty defaults to ["active"]
-	Categories       []string // empty matches all categories
+	Statuses         []string           // empty defaults to ["active"]
+	Categories       []string           // empty matches all categories
+	Keyed            InsightKeyedFilter // empty or "all" matches both keyed and unkeyed
 	Limit            int
 	After            *InsightSearchCursor
 	ExcludeIDs       []uuid.UUID
