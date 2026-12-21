@@ -1,66 +1,33 @@
 steps:
-  - group: ":mag: QA"
-    key: quality_checks
-    steps:
-      - label: ":golangci-lint: lint"
-        retry:
-          automatic:
-            # mise-cache exits 75 when GitHub downloads fail.
-            - exit_status: 75
-              limit: 2
-        commands:
-          - shellcheck install.sh .buildkite/plugins/*/hooks/* bin/deploy infra/sam/run infra/sam/smoke
-          - golangci-lint run --verbose --timeout 3m
-        plugins:
-          - ./.buildkite/plugins/mise-cache: ~
-          - ./.buildkite/plugins/go-cache:
-              name: go_lint
+  - label: ":pipeline: gonk emit"
+    key: gonk-emit
+    retry:
+      automatic:
+        # mise-cache exits 75 when GitHub downloads fail.
+        - exit_status: 75
+          limit: 2
+    env:
+      GONK_FETCH_BASE: "true"
+      # Roll out in shadow mode first; switch to "default-branch" once gonk-shadow.json is verified.
+      GONK_SHADOW: "true"
+      GONK_ANNOTATE: "true"
+      GONK_PIPELINE_OUT: gonk-pipeline.yml
+      GONK_ANNOTATION_OUT: gonk-annotation.md
+      GONK_SHADOW_OUT: gonk-shadow.json
+    artifact_paths:
+      - gonk-pipeline.yml
+      - gonk-annotation.md
+      - gonk-shadow.json
+    command: gonk emit | buildkite-agent pipeline upload --no-interpolation
+    plugins:
+      - ./.buildkite/plugins/mise-cache: ~
 
-      - label: ":terraform: lint"
-        retry:
-          automatic:
-            - exit_status: 75
-              limit: 2
-        command: tflint --chdir=infra/terraform
-        plugins:
-          - ./.buildkite/plugins/mise-cache: ~
-
-      - label: ":go: test"
-        retry:
-          automatic:
-            - exit_status: 75
-              limit: 2
-        artifact_paths:
-          - coverage.out
-          - tests.json
-        commands:
-          - go test -count=1 -json -coverprofile=coverage.out ./... > tests.json
-        plugins:
-          - ./.buildkite/plugins/mise-cache: ~
-          - wolfeidau/go-test-annotate#v1.0.0:
-              file: tests.json
-          - ./.buildkite/plugins/go-cache:
-              name: go_test
-
-      - label: ":bun: test and check"
-        retry:
-          automatic:
-            - exit_status: 75
-              limit: 2
-        commands:
-          - (cd web && bun install --frozen-lockfile && bun run test && bun run build)
-          - mise run check
-        plugins:
-          - ./.buildkite/plugins/mise-cache: ~
-          - ./.buildkite/plugins/go-cache:
-              name: go_check
-          - ./.buildkite/plugins/bun-cache: ~
+  - wait
 
   - label: ":rocket: deploy dev"
     trigger: starlogz-deploy
     # Async so main CI finishes while the deploy waits for approval.
     async: true
-    depends_on: quality_checks
     # Bot-merged builds (e.g. Renovate) have no Buildkite creator, which fails the trigger.
     if: build.branch == "main" && build.pull_request.id == null && build.creator.id != null
     build:

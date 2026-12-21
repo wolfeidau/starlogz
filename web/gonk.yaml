@@ -1,0 +1,57 @@
+group: ":bun: web"
+
+add_inputs:
+  - "api/**"
+
+steps:
+  lint:
+    label: ":biome: web lint"
+    command: "bun install --frozen-lockfile && bun run proto:check && bun run check:layout && bun run lint"
+    retry:
+      automatic:
+        - exit_status: 75
+          limit: 2
+    plugins:
+      - ./.buildkite/plugins/mise-cache:
+          dir: web
+          name: mise_web
+      - ./.buildkite/plugins/bun-cache: ~
+
+  typecheck:
+    label: ":typescript: web typecheck"
+    command: "bun install --frozen-lockfile && bun run typecheck"
+    retry:
+      automatic:
+        - exit_status: 75
+          limit: 2
+    plugins:
+      - ./.buildkite/plugins/mise-cache:
+          dir: web
+          name: mise_web
+      - ./.buildkite/plugins/bun-cache: ~
+
+  test:
+    label: ":bun: web test"
+    command: "bun install --frozen-lockfile && bun run test"
+    retry:
+      automatic:
+        - exit_status: 75
+          limit: 2
+    plugins:
+      - ./.buildkite/plugins/mise-cache:
+          dir: web
+          name: mise_web
+      - ./.buildkite/plugins/bun-cache: ~
+
+  build:
+    label: ":bun: web build"
+    command: "bun install --frozen-lockfile && bun run build && test -f ../internal/server/ui/dist/manifest.json"
+    retry:
+      automatic:
+        - exit_status: 75
+          limit: 2
+    plugins:
+      - ./.buildkite/plugins/mise-cache:
+          dir: web
+          name: mise_web
+      - ./.buildkite/plugins/bun-cache: ~

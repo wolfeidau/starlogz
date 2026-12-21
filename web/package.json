@@ -7,6 +7,7 @@
     "build": "bun build.ts",
     "test": "bun test src",
     "lint": "biome lint src",
+    "check:layout": "bash scripts/check-layout.sh",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "format": "biome format --write src",
     "proto:generate": "bun run --bun buf generate ../api --path ../api/starlogz/v1",

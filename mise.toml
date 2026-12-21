@@ -50,15 +50,7 @@ run = "bun run build"
 
 [tasks."check:web:layout"]
 dir = "{{config_root}}/web"
-run = """
-# Route feature folders never import each other; lib/ imports only gen/ and lib/; ui/ imports only gen/, lib/, and ui/.
-bad=$( {
-  grep -rn 'from "\\.\\./' src/lib | grep -vE 'from "\\.\\./gen/'
-  grep -rn 'from "\\.\\./' src/ui | grep -vE 'from "\\.\\./(gen|lib)/'
-  grep -rn 'from "\\.\\./' src/routes | grep -vE 'from "\\.\\./\\.\\./(gen|lib|ui)/|from "\\.\\./\\.\\./router"'
-} || true )
-test -z "$bad" || { echo "web/src imports that violate layer boundaries:"; echo "$bad"; exit 1; }
-"""
+run = "bun run check:layout"
 
 [tasks."check:web"]
 dir = "{{config_root}}/web"
