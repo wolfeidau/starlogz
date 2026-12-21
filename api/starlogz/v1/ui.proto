@@ -4,6 +4,8 @@ package starlogz.v1;
 
 import "google/protobuf/timestamp.proto";
 
+option go_package = "github.com/wolfeidau/starlogz/api/starlogz/v1;starlogzv1";
+
 service UIService {
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;

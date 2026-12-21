@@ -7,7 +7,7 @@ package starlogzv1connect
 import (
 	connect "connectrpc.com/connect/v2"
 	context "context"
-	v1 "github.com/wolfeidau/starlogz/api/gen/proto/go/starlogz/v1"
+	v1 "github.com/wolfeidau/starlogz/api/starlogz/v1"
 	sync "sync"
 )
 

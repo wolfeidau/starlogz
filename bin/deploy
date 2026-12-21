@@ -82,11 +82,15 @@ check_plan() {
 
 # Build
 echo "==> building"
+if ! mise run check:api; then
+  echo "error: generated Go protobuf clients are not current"
+  exit 1
+fi
 (
   cd web
   bun install --frozen-lockfile
   if ! bun run proto:check; then
-    echo "error: generated protobuf clients are not current"
+    echo "error: generated TypeScript protobuf clients are not current"
     exit 1
   fi
   bun run build

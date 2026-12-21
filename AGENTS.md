@@ -142,12 +142,12 @@ CI deploys dev from the `starlogz-deploy` Buildkite pipeline, triggered by `main
 
 Deploy Lambda changes with `mise exec -- bin/deploy`; Terraform consumes the artifact uploaded by that script and does not build or upload application code itself. Lambda runs `starlogz-server lambda` (native runtime API, no web adapter layer); use `http` for local and self-hosted listeners.
 
-Generated protobuf clients under `api/gen/proto/go/` and `web/src/gen/` are checked in as exact
+Generated protobuf clients under `api/starlogz/v1/` and `web/src/gen/` are checked in as exact
 generator output. Do not format or lint them. After changing a proto or generator
-dependency, run `(cd web && mise exec -- bun run proto:generate)` and commit the result.
-`mise run check:proto` regenerates the clients and fails if tracked or
-untracked output differs from the index. Deploys require a clean working tree and
-run this check before packaging.
+dependency, run `mise run gen:api` and commit the result.
+`mise run check:api` and `mise run check:web` regenerate the clients and fail if
+tracked or untracked output differs from the index. Deploys require a clean
+working tree and run these checks before packaging.
 
 Key env vars:
 

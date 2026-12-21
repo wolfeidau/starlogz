@@ -6,6 +6,10 @@ lockfile = true
 go = "1.27.5"
 golangci-lint = "2.16.0"
 goreleaser = "v2.20.6"
+lefthook = "2.3.1"
+buf = "1.76.0"
+"go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12"
+"go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.2.0"
 tflint = "0.66.0"
 bun = "1.4.5"
 terraform = "1.17.3"
@@ -16,9 +20,25 @@ shellcheck = "0.12.0"
 [tasks."check:tidy"]
 run = "go mod tidy -diff"
 
-[tasks."check:proto"]
+[tasks."gen:api"]
+# The web client is generated from the same API, so it never drifts from the Go code.
+run = """
+buf generate
+mise run web:gen
+"""
+
+[tasks."check:api"]
+run = """
+buf lint
+buf generate
+git diff --exit-code -- api/
+test -z "$(git ls-files --others --exclude-standard -- api/)" || { git status --porcelain api/; exit 1; }
+"""
+
+[tasks."web:gen"]
 dir = "{{config_root}}/web"
-run = "bun run proto:check"
+# protoc-gen-es has a node shebang, so run buf under bun.
+run = "bun run proto:generate"
 
 [tasks."web:build"]
 dir = "{{config_root}}/web"
@@ -36,12 +56,12 @@ bad=$( {
 test -z "$bad" || { echo "web/src imports that violate layer boundaries:"; echo "$bad"; exit 1; }
 """
 
-[tasks."check:ui"]
+[tasks."check:web"]
 dir = "{{config_root}}/web"
 depends = ["check:web:layout"]
-run = ["bun run typecheck", "bun run lint"]
+run = ["bun run proto:check", "bun run typecheck", "bun run lint"]
 
 # Shared by lefthook and CI so the two gates cannot drift.
 [tasks.check]
 description = "Repository consistency checks"
-depends = ["check:tidy", "check:proto", "check:ui"]
+depends = ["check:tidy", "check:api", "check:web"]
