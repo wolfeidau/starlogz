@@ -9,31 +9,21 @@ steps:
             - exit_status: 75
               limit: 2
         commands:
-          - shellcheck .buildkite/plugins/*/hooks/* bin/deploy
-          - golangci-lint run --output.sarif.path golangci-lint.sarif --verbose --timeout 3m
-        artifact_paths:
-          - golangci-lint.sarif
+          - shellcheck install.sh .buildkite/plugins/*/hooks/* bin/deploy infra/sam/run infra/sam/smoke
+          - golangci-lint run --verbose --timeout 3m
         plugins:
           - ./.buildkite/plugins/mise-cache: ~
           - ./.buildkite/plugins/go-cache:
               name: go_lint
-          - ./.buildkite/plugins/sarif-annotate:
-              file: golangci-lint.sarif
 
       - label: ":terraform: lint"
         retry:
           automatic:
             - exit_status: 75
               limit: 2
-        command: tflint --chdir=infra/terraform -f sarif > tflint.sarif
-        artifact_paths:
-          - tflint.sarif
-        env:
-          TFLINT_LOG: debug
+        command: tflint --chdir=infra/terraform
         plugins:
           - ./.buildkite/plugins/mise-cache: ~
-          - ./.buildkite/plugins/sarif-annotate:
-              file: tflint.sarif
 
       - label: ":go: test"
         retry:

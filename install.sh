@@ -1,111 +1,114 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+# Installs the starlogz-server release binary for this OS and architecture.
+# Usage: install.sh [--version vX.Y.Z] [--prefix DIR]
+set -eu
 
-REPO="wolfeidau/starlogz"
-PROJECT="starlogz"
-BINARY="starlogz-server"
-INSTALL_DIR="${INSTALL_DIR:-/usr/local/bin}"
-VERSION="${VERSION:-}"
+repo="wolfeidau/starlogz"
+# The release pipeline's Buildkite OIDC identity; only its tag builds sign provenance.
+signer="https://buildkite.com/wolfeidauci/starlogz-release"
+version="latest"
+prefix="${HOME}/.local"
 
-usage() {
-  cat <<EOF
-Usage: $0 [OPTIONS]
-
-Install starlogz from GitHub releases.
-
-Options:
-  -v, --version VERSION   Release version to install (default: latest)
-  -d, --dir DIR           Installation directory (default: /usr/local/bin)
-  -h, --help              Show this help message
-EOF
-  exit 0
-}
-
-die() {
-  echo "error: $*" >&2
-  exit 1
-}
-
-while [[ $# -gt 0 ]]; do
+while [ $# -gt 0 ]; do
   case "$1" in
-    -v|--version) VERSION="$2"; shift 2 ;;
-    -d|--dir)     INSTALL_DIR="$2"; shift 2 ;;
-    -h|--help)    usage ;;
-    *) die "unknown option: $1" ;;
+    --version)
+      [ $# -ge 2 ] || { echo "--version requires a value" >&2; exit 1; }
+      version="$2"
+      shift 2
+      ;;
+    --prefix)
+      [ $# -ge 2 ] || { echo "--prefix requires a value" >&2; exit 1; }
+      prefix="$2"
+      shift 2
+      ;;
+    -h | --help)
+      echo "usage: install.sh [--version vX.Y.Z] [--prefix DIR]"
+      exit 0
+      ;;
+    *)
+      echo "unknown argument: $1" >&2
+      exit 1
+      ;;
   esac
 done
 
-# Detect OS
-OS="$(uname -s)"
-case "$OS" in
-  Darwin) OS="Darwin" ;;
-  Linux)  OS="Linux" ;;
-  *) die "unsupported OS: $OS" ;;
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) target="darwin_arm64" ;;
+  Darwin-x86_64) target="darwin_amd64" ;;
+  Linux-x86_64) target="linux_amd64" ;;
+  Linux-aarch64 | Linux-arm64) target="linux_arm64" ;;
+  *) echo "unsupported platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
 
-# Detect architecture
-ARCH="$(uname -m)"
-case "$ARCH" in
-  x86_64)         ARCH="x86_64" ;;
-  aarch64|arm64)  ARCH="arm64" ;;
-  i386|i686)      ARCH="i386" ;;
-  *) die "unsupported architecture: $ARCH" ;;
+asset="starlogz_${target}.tar.gz"
+tmp="$(mktemp -d)"
+trap 'rm -rf "${tmp}"' EXIT
+
+bundle="${tmp}/${asset}.sigstore.json"
+use_gh=0
+if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  use_gh=1
+fi
+
+if [ "${use_gh}" -eq 1 ]; then
+  if [ "${version}" = "latest" ]; then
+    tag="$(gh release view --repo "${repo}" --json tagName --jq .tagName)"
+  else
+    tag="${version}"
+  fi
+  gh release download "${tag}" --repo "${repo}" --dir "${tmp}" \
+    --pattern "${asset}" --pattern "${asset}.sha256" --pattern "${asset}.sigstore.json"
+else
+  if [ "${version}" = "latest" ]; then
+    base="https://github.com/${repo}/releases/latest/download"
+  else
+    base="https://github.com/${repo}/releases/download/${version}"
+  fi
+  curl -fsSL -o "${tmp}/${asset}" "${base}/${asset}"
+  curl -fsSL -o "${tmp}/${asset}.sha256" "${base}/${asset}.sha256"
+  curl -fsSL -o "${bundle}" "${base}/${asset}.sigstore.json"
+fi
+
+expected="$(cut -d' ' -f1 <"${tmp}/${asset}.sha256")"
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum "${tmp}/${asset}" | cut -d' ' -f1)"
+else
+  actual="$(shasum -a 256 "${tmp}/${asset}" | cut -d' ' -f1)"
+fi
+if [ "${expected}" != "${actual}" ]; then
+  echo "checksum mismatch for ${asset}: expected ${expected}, got ${actual}" >&2
+  exit 1
+fi
+verified="checksum"
+
+# GitHub signs immutable releases itself, so this proves the archive was published in that release.
+if [ "${use_gh}" -eq 1 ] && gh release verify-asset --help >/dev/null 2>&1 &&
+  [ "$(gh release view "${tag}" --repo "${repo}" --json isImmutable --jq .isImmutable)" = "true" ]; then
+  if ! gh release verify-asset "${tag}" "${tmp}/${asset}" --repo "${repo}" >/dev/null; then
+    echo "release attestation check failed for ${asset}" >&2
+    exit 1
+  fi
+  verified="${verified}, release attestation"
+fi
+
+# SLSA v1 provenance signed keyless by the tag-only release pipeline via Buildkite OIDC.
+if command -v cosign >/dev/null 2>&1; then
+  if [ ! -f "${bundle}" ] || ! cosign verify-blob-attestation --bundle "${bundle}" --type slsaprovenance1 \
+    --certificate-oidc-issuer https://agent.buildkite.com --certificate-identity "${signer}" \
+    "${tmp}/${asset}" >/dev/null 2>&1; then
+    echo "build provenance check failed for ${asset} (expected signer ${signer})" >&2
+    exit 1
+  fi
+  verified="${verified}, build provenance"
+fi
+echo "verified: ${verified}" >&2
+
+tar -xzf "${tmp}/${asset}" -C "${tmp}" starlogz-server
+mkdir -p "${prefix}/bin"
+install -m 0755 "${tmp}/starlogz-server" "${prefix}/bin/starlogz-server"
+echo "installed $("${prefix}/bin/starlogz-server" --version) to ${prefix}/bin/starlogz-server"
+
+case ":${PATH}:" in
+  *":${prefix}/bin:"*) ;;
+  *) echo "add ${prefix}/bin to your PATH" >&2 ;;
 esac
-
-# Resolve latest version if not specified
-if [[ -z "$VERSION" ]]; then
-  echo "Fetching latest release version..."
-  VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
-    | grep '"tag_name"' \
-    | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/')"
-  [[ -n "$VERSION" ]] || die "failed to resolve latest version"
-fi
-
-echo "Installing ${PROJECT} ${VERSION} (${OS}/${ARCH}) to ${INSTALL_DIR}"
-
-ARCHIVE="${PROJECT}_${OS}_${ARCH}.tar.gz"
-BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
-
-# sha256 command differs between macOS and Linux
-if command -v sha256sum &>/dev/null; then
-  SHA256_CMD="sha256sum"
-elif command -v shasum &>/dev/null; then
-  SHA256_CMD="shasum -a 256"
-else
-  die "sha256sum or shasum is required"
-fi
-
-TMPDIR="$(mktemp -d)"
-trap 'rm -rf "$TMPDIR"' EXIT
-
-# Download archive and checksum file
-echo "Downloading ${ARCHIVE}..."
-curl -fsSL "${BASE_URL}/${ARCHIVE}" -o "${TMPDIR}/${ARCHIVE}"
-
-CHECKSUM_FILE="${PROJECT}_${VERSION#v}_checksums.txt"
-echo "Downloading ${CHECKSUM_FILE}..."
-curl -fsSL "${BASE_URL}/${CHECKSUM_FILE}" -o "${TMPDIR}/${CHECKSUM_FILE}"
-
-# Verify checksum
-echo "Verifying checksum..."
-EXPECTED="$(grep " ${ARCHIVE}$" "${TMPDIR}/${CHECKSUM_FILE}" | awk '{print $1}')"
-[[ -n "$EXPECTED" ]] || die "checksum not found for ${ARCHIVE}"
-
-ACTUAL="$(${SHA256_CMD} "${TMPDIR}/${ARCHIVE}" | awk '{print $1}')"
-[[ "$EXPECTED" == "$ACTUAL" ]] || die "checksum mismatch (expected ${EXPECTED}, got ${ACTUAL})"
-
-# Extract and install
-echo "Extracting..."
-tar -xzf "${TMPDIR}/${ARCHIVE}" -C "${TMPDIR}"
-
-[[ -f "${TMPDIR}/${BINARY}" ]] || die "binary not found in archive"
-chmod +x "${TMPDIR}/${BINARY}"
-
-echo "Installing to ${INSTALL_DIR}/${BINARY}..."
-if [[ -w "$INSTALL_DIR" ]]; then
-  mv "${TMPDIR}/${BINARY}" "${INSTALL_DIR}/${BINARY}"
-else
-  sudo mv "${TMPDIR}/${BINARY}" "${INSTALL_DIR}/${BINARY}"
-fi
-
-echo "Installed: $("${INSTALL_DIR}/${BINARY}" --version 2>/dev/null || echo "${INSTALL_DIR}/${BINARY}")"

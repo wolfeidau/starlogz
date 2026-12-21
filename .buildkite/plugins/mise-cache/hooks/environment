@@ -2,9 +2,19 @@
 set -euo pipefail
 
 # Bumping MISE_VERSION also needs the release's SHA256s in pre-command; it is part of the cache key.
-export MISE_VERSION="2026.11.4"
+export MISE_VERSION="2026.12.6"
+cache_name="${BUILDKITE_PLUGIN_MISE_CACHE_NAME:-mise}"
+checkout_root="${BUILDKITE_BUILD_CHECKOUT_PATH:-$PWD}"
+mise_dir="${BUILDKITE_PLUGIN_MISE_CACHE_DIR:-.}"
+
 # mise itself lives in the cached directory too, so a warm cache needs nothing from GitHub. Must match target_paths in .buildkite/cache.yml.
-export MISE_DATA_DIR="${HOME}/.cache/starlogz-mise"
+export MISE_DATA_DIR="${HOME}/.cache/starlogz-${cache_name}"
+export MISE_CONFIG_DIR="${MISE_DATA_DIR}/config"
 export MISE_YES=1
-export MISE_TRUSTED_CONFIG_PATHS="${BUILDKITE_BUILD_CHECKOUT_PATH:-$PWD}"
+export MISE_LOCKED=1
+export MISE_TRUSTED_CONFIG_PATHS="${checkout_root}"
+if [[ "${mise_dir}" != "." ]]; then
+  # Prevent subdirectory mise installs from inheriting the repository root mise.toml.
+  export MISE_CEILING_PATHS="${checkout_root}"
+fi
 export PATH="${MISE_DATA_DIR}/bin:${MISE_DATA_DIR}/shims:${PATH}"

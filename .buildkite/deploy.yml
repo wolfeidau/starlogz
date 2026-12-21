@@ -33,8 +33,6 @@ steps:
       DATABASE_URL: STARLOGZ_MIGRATE_DATABASE_URL
       STARLOGZ_DEV_TFVARS: STARLOGZ_DEV_TFVARS
     commands:
-      # mise-cache's mise install may rewrite mise.lock; deploy the committed tree.
-      - git checkout -- mise.lock
       - umask 077
       - printf '%s\n' "$$STARLOGZ_DEV_TFVARS" > infra/terraform/terraform.tfvars
       - unset STARLOGZ_DEV_TFVARS
