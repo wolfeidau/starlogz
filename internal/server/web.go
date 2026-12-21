@@ -53,10 +53,10 @@ func loadWebAssets(fsys fs.FS) (*webAssets, error) {
 
 	var m assetManifest
 	if err := json.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("dashboard asset manifest invalid; run `mise exec -- bun run build`: %w", err)
+		return nil, fmt.Errorf("dashboard asset manifest invalid; run `mise run web:build`: %w", err)
 	}
 	if m.Script == "" {
-		return nil, fmt.Errorf("dashboard asset manifest missing script; run `mise exec -- bun run build`")
+		return nil, fmt.Errorf("dashboard asset manifest missing script; run `mise run web:build`")
 	}
 	dist, err := fs.Sub(fsys, "ui/dist")
 	if err != nil {

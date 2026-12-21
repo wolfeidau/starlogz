@@ -28,7 +28,7 @@ internal/store/postgres/          PostgreSQL implementation + migration runner
 internal/store/postgres/migrations/  embedded SQL migration files (1–34)
 internal/telemetry/               OTel init (traces + metrics via OTLP gRPC)
 spec/                             current contracts and implemented decision records
-ui/                               React dashboard source and generated Connect clients
+web/                              React dashboard source (`web/src/`), tests, and generated TypeScript Connect clients (`web/src/gen/`)
 ```
 
 
@@ -104,12 +104,12 @@ Tools advertise titles and annotations: read-only tools set `readOnlyHint`, only
 
 ## Build and test
 
-Run project commands through `mise exec --` so the repository's configured tool versions are used. `internal/server/web.go` embeds `internal/server/ui/` via `//go:embed pages/index.html all:ui`: when `internal/server/ui/dist/manifest.json` is present it serves the code-split, content-hashed dashboard bundle (`{script, styles}`); on a fresh clone without built assets it falls back to the committed `internal/server/ui/placeholder/index.html` so Go builds, tests, and linters run without Bun. `bun run build` (`ui/build.ts`) wipes `internal/server/ui/dist/` and writes the hashed assets and `manifest.json` (gitignored, never committed). Hashed files are served immutable; the HTML shell and manifest are `no-cache`. Any check comparing deployed dashboard JS/CSS must compare the manifest's hashed file names.
+Run project commands through `mise exec --` so the repository's configured tool versions are used. `internal/server/web.go` embeds `internal/server/ui/` via `//go:embed pages/index.html all:ui`: when `internal/server/ui/dist/manifest.json` is present it serves the code-split, content-hashed dashboard bundle (`{script, styles}`); on a fresh clone without built assets it falls back to the committed `internal/server/ui/placeholder/index.html` so Go builds, tests, and linters run without Bun. `mise run web:build` (`web/build.ts`) wipes `internal/server/ui/dist/` and writes the hashed assets and `manifest.json` (gitignored, never committed). Hashed files are served immutable; the HTML shell and manifest are `no-cache`. Any check comparing deployed dashboard JS/CSS must compare the manifest's hashed file names.
 
 ```bash
 # Install UI dependencies and generate embedded dashboard assets
-mise exec -- bun install --frozen-lockfile
-mise exec -- bun run build
+(cd web && mise exec -- bun install --frozen-lockfile)
+mise run web:build
 
 # Build
 mise exec -- go build ./...
@@ -142,10 +142,10 @@ CI deploys dev from the `starlogz-deploy` Buildkite pipeline, triggered by `main
 
 Deploy Lambda changes with `mise exec -- bin/deploy`; Terraform consumes the artifact uploaded by that script and does not build or upload application code itself. Lambda runs `starlogz-server lambda` (native runtime API, no web adapter layer); use `http` for local and self-hosted listeners.
 
-Generated protobuf clients under `api/gen/proto/` are checked in as exact
+Generated protobuf clients under `api/gen/proto/go/` and `web/src/gen/` are checked in as exact
 generator output. Do not format or lint them. After changing a proto or generator
-dependency, run `mise exec -- bun run proto:generate` and commit the result.
-`mise exec -- bun run proto:check` regenerates the clients and fails if tracked or
+dependency, run `(cd web && mise exec -- bun run proto:generate)` and commit the result.
+`mise run check:proto` regenerates the clients and fails if tracked or
 untracked output differs from the index. Deploys require a clean working tree and
 run this check before packaging.
 

@@ -1,0 +1,45 @@
+{
+  "name": "starlogz-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "test": "bun test src",
+    "lint": "biome lint src",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "format": "biome format --write src",
+    "proto:generate": "cd ../api && go tool buf generate",
+    "proto:check": "bun run proto:generate && git diff --exit-code -- ../api/gen/proto src/gen && test -z \"$(git ls-files --others --exclude-standard -- ../api/gen/proto src/gen)\""
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.12.1",
+    "@connectrpc/connect": "2.1.2",
+    "@connectrpc/connect-query": "2.2.0",
+    "@connectrpc/connect-web": "2.1.2",
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@tanstack/react-query": "5.101.2",
+    "@tanstack/react-router": "1.170.46",
+    "d3-array": "3.2.4",
+    "d3-scale": "4.0.2",
+    "d3-shape": "3.2.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@bufbuild/protoc-gen-es": "2.12.1",
+    "@connectrpc/protoc-gen-connect-query": "2.2.0",
+    "@happy-dom/global-registrator": "21.0.4",
+    "@testing-library/dom": "10.4.1",
+    "@testing-library/react": "16.3.2",
+    "@types/bun": "1.4.4",
+    "@types/d3-array": "3.2.2",
+    "@types/d3-scale": "4.0.9",
+    "@types/d3-shape": "3.1.8",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "typescript": "7.0.2"
+  }
+}

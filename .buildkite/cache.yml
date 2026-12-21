@@ -49,6 +49,6 @@ caches:
       - starlogz-bun-v1
       - { agent: os }
       - { agent: arch }
-      - { checksum: [bun.lock] }
+      - { checksum: [web/bun.lock] }
     target_paths:
       - ~/.cache/starlogz-bun

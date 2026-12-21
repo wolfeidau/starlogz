@@ -1,0 +1,6 @@
+[test]
+preload = "./src/test/setup.ts"
+
+# Run node-shebang tools (tsc, protoc-gen-es) with bun so no local node is needed.
+[run]
+bun = true

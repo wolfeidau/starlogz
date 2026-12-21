@@ -82,12 +82,15 @@ check_plan() {
 
 # Build
 echo "==> building"
-bun install --frozen-lockfile
-if ! bun run proto:check; then
-  echo "error: generated protobuf clients are not current"
-  exit 1
-fi
-bun run build
+(
+  cd web
+  bun install --frozen-lockfile
+  if ! bun run proto:check; then
+    echo "error: generated protobuf clients are not current"
+    exit 1
+  fi
+  bun run build
+)
 if [[ ! -f internal/server/ui/dist/manifest.json ]]; then
   echo "error: dashboard assets missing (internal/server/ui/dist/manifest.json)"
   exit 1

@@ -27,3 +27,4 @@ logs/
 
 # generated frontend bundle embedded by the Go server
 /internal/server/ui/dist/
+node_modules/

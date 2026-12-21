@@ -58,9 +58,7 @@ steps:
             - exit_status: 75
               limit: 2
         commands:
-          - bun install --frozen-lockfile
-          - bun run test
-          - bun run build
+          - (cd web && bun install --frozen-lockfile && bun run test && bun run build)
           - mise run check
         plugins:
           - ./.buildkite/plugins/mise-cache: ~

@@ -24,7 +24,7 @@ case "$(uname -m)" in
 esac
 
 echo "==> building (${ARCH})"
-bun run build
+(cd web && bun run build)
 if [[ ! -f internal/server/ui/dist/manifest.json ]]; then
   echo "error: dashboard assets missing (internal/server/ui/dist/manifest.json)"
   exit 1
