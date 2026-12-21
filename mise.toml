@@ -3,13 +3,13 @@ experimental = true
 lockfile = true
 
 [tools]
-cosign = "3.1.6"
-gh = "2.107.0"
+cosign = "3.1.7"
+gh = "2.108.0"
 "github:wolfeidau/gonk" = "0.4.0"
 go = "1.27.5"
 golangci-lint = "2.16.0"
 goreleaser = "v2.20.6"
-lefthook = "2.3.1"
+lefthook = "2.3.3"
 buf = "1.76.0"
 "go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12"
 "go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.2.0"
@@ -19,7 +19,7 @@ terraform = "1.17.3"
 aws-cli = "2.44.3"
 jq = "1.8.2"
 shellcheck = "0.12.0"
-syft = "1.57.2"
+syft = "1.58.0"
 
 [tasks."check:tidy"]
 run = "go mod tidy -diff"
