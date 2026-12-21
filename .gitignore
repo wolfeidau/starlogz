@@ -26,4 +26,4 @@ logs/
 /tflint.sarif
 
 # generated frontend bundle embedded by the Go server
-/internal/server/public/
+/internal/server/ui/dist/

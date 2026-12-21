@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -48,6 +49,7 @@ type Config struct {
 	SentryHandler                func(http.Handler) http.Handler
 	Events                       *wideevent.Emitter
 	Version                      string // defaults to "devel"
+	WebFS                        fs.FS  // overrides embedded UI assets; nil uses the compiled bundle
 }
 
 // Server is the configured HTTP server ready to serve requests.
@@ -133,6 +135,11 @@ func New(cfg Config) (*Server, error) {
 	authenticatedHandler := jwtAuth(mcpHandler)
 	metadata := oidcServer.ProtectedResourceMeta()
 
+	assets, err := loadWebAssets(cfg.WebFS)
+	if err != nil {
+		return nil, err
+	}
+
 	mux := http.NewServeMux()
 	retiredRefreshTokenRetention := oidc.DefaultRetiredRefreshTokenRetention
 	if cfg.RetiredRefreshTokenRetention != nil {
@@ -147,11 +154,11 @@ func New(cfg Config) (*Server, error) {
 	uiMux := http.NewServeMux()
 	connecthttp.Mount(uiMux, uiServer)
 	mux.Handle("/"+starlogzv1connect.UIServiceName+"/", srv.uiAuthMiddleware(middleware.Route(uiMux)))
-	mux.Handle("/public/", publicHandler())
-	mux.HandleFunc("/{$}", srv.redirectIfSession(pageHandler("starlogz")).ServeHTTP)
-	mux.HandleFunc("/dashboard", pageHandler("starlogz dashboard"))
-	mux.HandleFunc("/dashboard/", pageHandler("starlogz dashboard"))
-	mux.HandleFunc("/admin/operations", pageHandler("starlogz operations"))
+	mux.Handle("/public/", assets.publicHandler())
+	mux.HandleFunc("/{$}", srv.redirectIfSession(assets.pageHandler("starlogz")).ServeHTTP)
+	mux.HandleFunc("/dashboard", assets.pageHandler("starlogz dashboard"))
+	mux.HandleFunc("/dashboard/", assets.pageHandler("starlogz dashboard"))
+	mux.HandleFunc("/admin/operations", assets.pageHandler("starlogz operations"))
 	mux.HandleFunc("/login", srv.loginHandler(cfg.BaseURL))
 	mux.HandleFunc("/logout", srv.uiLogoutHandler())
 	mux.HandleFunc("/ui/auth/callback", srv.uiCallbackHandler(oidcServer, cfg.BaseURL))

@@ -8,12 +8,14 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -382,6 +384,21 @@ type assetManifest struct {
 	Styles []string `json:"styles"`
 }
 
+func testBuiltWebFS() fs.FS {
+	return fstest.MapFS{
+		"ui/dist/manifest.json":        &fstest.MapFile{Data: []byte(`{"script":"dashboard-abc123.js","styles":["dashboard-def456.css"]}`)},
+		"ui/dist/dashboard-abc123.js":  &fstest.MapFile{Data: []byte(`console.log("starlogz");`)},
+		"ui/dist/dashboard-def456.css": &fstest.MapFile{Data: []byte(`body{margin:0}`)},
+		"ui/placeholder/index.html":    &fstest.MapFile{Data: []byte(`<!doctype html><p>Dashboard assets not built</p>`)},
+	}
+}
+
+func testPlaceholderWebFS() fs.FS {
+	return fstest.MapFS{
+		"ui/placeholder/index.html": &fstest.MapFile{Data: []byte(`<!doctype html><p>Dashboard assets not built</p>`)},
+	}
+}
+
 func fetchManifest(t *testing.T, ts *httptest.Server) assetManifest {
 	t.Helper()
 	resp, err := http.Get(ts.URL + "/public/manifest.json")
@@ -397,7 +414,9 @@ func fetchManifest(t *testing.T, ts *httptest.Server) assetManifest {
 }
 
 func TestDashboard_Route(t *testing.T) {
-	ts, _ := testFixture(t)
+	ts, _ := testFixtureWithConfig(t, func(cfg *server.Config) {
+		cfg.WebFS = testBuiltWebFS()
+	})
 	m := fetchManifest(t, ts)
 
 	resp, err := http.Get(ts.URL + "/dashboard")
@@ -412,6 +431,54 @@ func TestDashboard_Route(t *testing.T) {
 	require.Contains(t, string(body), `src="/public/`+m.Script+`"`)
 	for _, style := range m.Styles {
 		require.Contains(t, string(body), `href="/public/`+style+`"`)
+	}
+}
+
+func TestDashboard_PlaceholderWhenAssetsNotBuilt(t *testing.T) {
+	ts, _ := testFixtureWithConfig(t, func(cfg *server.Config) {
+		cfg.WebFS = testPlaceholderWebFS()
+	})
+
+	resp, err := http.Get(ts.URL + "/dashboard")
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Contains(t, resp.Header.Get("Content-Type"), "text/html")
+	require.Equal(t, "no-cache", resp.Header.Get("Cache-Control"))
+	require.Contains(t, string(body), "Dashboard assets not built")
+
+	manifestResp, err := http.Get(ts.URL + "/public/manifest.json")
+	require.NoError(t, err)
+	defer func() { _ = manifestResp.Body.Close() }()
+	require.Equal(t, http.StatusNotFound, manifestResp.StatusCode)
+}
+
+func TestNewRejectsInvalidWebManifest(t *testing.T) {
+	privkey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	raw, err := jwk.Import[jwk.Key](privkey)
+	require.NoError(t, err)
+
+	for name, content := range map[string]string{
+		"malformed json": `{`,
+		"missing script": `{"styles":["app.css"]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := server.New(server.Config{
+				BaseURL:    "http://localhost",
+				PrivKey:    raw,
+				Logger:     slog.Default(),
+				AuthState:  newMemAuthState(),
+				Revocation: newMemRevocation(),
+				WebFS: fstest.MapFS{
+					"ui/dist/manifest.json": &fstest.MapFile{Data: []byte(content)},
+				},
+			})
+			require.Error(t, err)
+		})
 	}
 }
 
@@ -458,7 +525,9 @@ func TestOperations_Route(t *testing.T) {
 }
 
 func TestPublicAsset_Route(t *testing.T) {
-	ts, _ := testFixture(t)
+	ts, _ := testFixtureWithConfig(t, func(cfg *server.Config) {
+		cfg.WebFS = testBuiltWebFS()
+	})
 
 	m := fetchManifest(t, ts)
 
@@ -472,7 +541,9 @@ func TestPublicAsset_Route(t *testing.T) {
 }
 
 func TestGlobalSecurityHeadersCoverRoutesAndPreflights(t *testing.T) {
-	ts, _ := testFixture(t)
+	ts, _ := testFixtureWithConfig(t, func(cfg *server.Config) {
+		cfg.WebFS = testBuiltWebFS()
+	})
 	m := fetchManifest(t, ts)
 	tests := []struct {
 		method string

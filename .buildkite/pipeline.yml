@@ -10,8 +10,6 @@ steps:
               limit: 2
         commands:
           - shellcheck .buildkite/plugins/*/hooks/* bin/deploy
-          - bun install --frozen-lockfile
-          - bun run build
           - golangci-lint run --output.sarif.path golangci-lint.sarif --verbose --timeout 3m
         artifact_paths:
           - golangci-lint.sarif
@@ -19,7 +17,6 @@ steps:
           - ./.buildkite/plugins/mise-cache: ~
           - ./.buildkite/plugins/go-cache:
               name: go_lint
-          - ./.buildkite/plugins/bun-cache: ~
           - ./.buildkite/plugins/sarif-annotate:
               file: golangci-lint.sarif
 
@@ -47,8 +44,6 @@ steps:
           - coverage.out
           - tests.json
         commands:
-          - bun install --frozen-lockfile
-          - bun run build
           - go test -count=1 -json -coverprofile=coverage.out ./... > tests.json
         plugins:
           - ./.buildkite/plugins/mise-cache: ~
@@ -56,7 +51,6 @@ steps:
               file: tests.json
           - ./.buildkite/plugins/go-cache:
               name: go_test
-          - ./.buildkite/plugins/bun-cache: ~
 
       - label: ":bun: test and check"
         retry:
@@ -66,6 +60,7 @@ steps:
         commands:
           - bun install --frozen-lockfile
           - bun run test
+          - bun run build
           - mise run check
         plugins:
           - ./.buildkite/plugins/mise-cache: ~

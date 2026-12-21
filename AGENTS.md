@@ -22,7 +22,7 @@ internal/middleware/              HTTP middleware (access log, CORS)
 internal/lambdahttp/              API Gateway HTTP API (payload v2) event ↔ net/http adapter for the Lambda runtime
 internal/oidc/                    OAuth2/OIDC server — JWKS, discovery, DCR, JWT verify, logout
 internal/server/                  HTTP mux, MCP tool handlers, health endpoint
-internal/server/public/           generated dashboard assets embedded in the server binary
+internal/server/ui/dist/          generated dashboard assets embedded in the server binary (placeholder fallback in internal/server/ui/placeholder/)
 internal/store/                   store interface + types (Insight, WriteInsightParams, …)
 internal/store/postgres/          PostgreSQL implementation + migration runner
 internal/store/postgres/migrations/  embedded SQL migration files (1–34)
@@ -104,7 +104,7 @@ Tools advertise titles and annotations: read-only tools set `readOnlyHint`, only
 
 ## Build and test
 
-Run project commands through `mise exec --` so the repository's configured tool versions are used. Build the dashboard assets before Go package loading; `internal/server/web.go` embeds `internal/server/public/*`. `bun run build` (`ui/build.ts`) wipes that directory and writes code-split, content-hashed assets plus `internal/server/public/manifest.json` (`{script, styles}`). The manifest is generated, never committed, and the server panics at startup without it. Hashed files are served immutable; the HTML shell and manifest are `no-cache`. Any check comparing deployed dashboard JS/CSS must compare the manifest's hashed file names.
+Run project commands through `mise exec --` so the repository's configured tool versions are used. `internal/server/web.go` embeds `internal/server/ui/` via `//go:embed pages/index.html all:ui`: when `internal/server/ui/dist/manifest.json` is present it serves the code-split, content-hashed dashboard bundle (`{script, styles}`); on a fresh clone without built assets it falls back to the committed `internal/server/ui/placeholder/index.html` so Go builds, tests, and linters run without Bun. `bun run build` (`ui/build.ts`) wipes `internal/server/ui/dist/` and writes the hashed assets and `manifest.json` (gitignored, never committed). Hashed files are served immutable; the HTML shell and manifest are `no-cache`. Any check comparing deployed dashboard JS/CSS must compare the manifest's hashed file names.
 
 ```bash
 # Install UI dependencies and generate embedded dashboard assets
