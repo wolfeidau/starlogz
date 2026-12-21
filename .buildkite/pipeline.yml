@@ -8,8 +8,7 @@ steps:
           limit: 2
     env:
       GONK_FETCH_BASE: "true"
-      # Roll out in shadow mode first; switch to "default-branch" once gonk-shadow.json is verified.
-      GONK_SHADOW: "true"
+      GONK_SHADOW: "default-branch"
       GONK_ANNOTATE: "true"
       GONK_PIPELINE_OUT: gonk-pipeline.yml
       GONK_ANNOTATION_OUT: gonk-annotation.md
@@ -20,7 +19,9 @@ steps:
       - gonk-shadow.json
     command: gonk emit | buildkite-agent pipeline upload --no-interpolation
     plugins:
-      - ./.buildkite/plugins/mise-cache: ~
+      - ./.buildkite/plugins/mise-cache:
+          dir: .buildkite/gonk
+          name: mise_gonk
 
   - wait
 

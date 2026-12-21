@@ -12,7 +12,9 @@ steps:
         - exit_status: 75
           limit: 2
     plugins:
-      - ./.buildkite/plugins/mise-cache: ~
+      - ./.buildkite/plugins/mise-cache:
+          dir: .buildkite/release
+          name: mise_release
       - ./.buildkite/plugins/go-cache:
           name: go_build
       - ./.buildkite/plugins/bun-cache: ~
@@ -29,7 +31,9 @@ steps:
       queue: linux-small
     retry: *release_retry
     plugins:
-      - ./.buildkite/plugins/mise-cache: ~
+      - ./.buildkite/plugins/mise-cache:
+          dir: .buildkite/release
+          name: mise_release
       # v0.2.0, pinned by commit.
       - https://github.com/wolfeidau/buildkite-release-plugins.git/slsa-attest#582d0bdabdb1f689f5e4b98626d6d47171eb7cf0:
           repo: wolfeidau/starlogz
@@ -49,7 +53,9 @@ steps:
       queue: linux-small
     retry: *release_retry
     plugins:
-      - ./.buildkite/plugins/mise-cache: ~
+      - ./.buildkite/plugins/mise-cache:
+          dir: .buildkite/release
+          name: mise_release
       # v0.2.0, pinned by commit.
       - https://github.com/wolfeidau/buildkite-release-plugins.git/github-immutable-release#582d0bdabdb1f689f5e4b98626d6d47171eb7cf0:
           repo: wolfeidau/starlogz

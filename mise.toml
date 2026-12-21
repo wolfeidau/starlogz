@@ -3,8 +3,6 @@ experimental = true
 lockfile = true
 
 [tools]
-cosign = "3.1.7"
-gh = "2.108.0"
 "github:wolfeidau/gonk" = "0.4.0"
 go = "1.27.5"
 golangci-lint = "2.16.0"
@@ -13,13 +11,7 @@ lefthook = "2.3.3"
 buf = "1.76.0"
 "go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12"
 "go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.2.0"
-tflint = "0.66.0"
-bun = "1.4.5"
-terraform = "1.17.3"
-aws-cli = "2.44.4"
-jq = "1.8.2"
 shellcheck = "0.12.0"
-syft = "1.58.0"
 
 [tasks."check:tidy"]
 run = "go mod tidy -diff"
