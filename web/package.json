@@ -14,33 +14,33 @@
     "proto:check": "bun run proto:generate && git diff --exit-code -- src/gen && test -z \"$(git ls-files --others --exclude-standard -- src/gen)\""
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.12.1",
-    "@connectrpc/connect": "2.1.2",
-    "@connectrpc/connect-query": "2.2.0",
-    "@connectrpc/connect-web": "2.1.2",
-    "@fontsource-variable/bricolage-grotesque": "5.3.0",
-    "@fontsource-variable/jetbrains-mono": "5.3.0",
-    "@tanstack/react-query": "5.101.2",
-    "@tanstack/react-router": "1.170.46",
-    "d3-array": "3.2.4",
-    "d3-scale": "4.0.2",
-    "d3-shape": "3.2.0",
-    "react": "19.2.7",
-    "react-dom": "19.2.7"
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.4.1",
+    "@connectrpc/connect-query": "2.3.1",
+    "@connectrpc/connect-web": "2.4.1",
+    "@fontsource-variable/bricolage-grotesque": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-router": "1.171.0",
+    "d3-array": "3.2.5",
+    "d3-scale": "4.0.3",
+    "d3-shape": "3.2.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@bufbuild/protoc-gen-es": "2.12.1",
     "@connectrpc/protoc-gen-connect-query": "2.2.0",
     "@happy-dom/global-registrator": "21.0.4",
-    "@testing-library/dom": "10.4.1",
-    "@testing-library/react": "16.3.2",
-    "@types/bun": "1.4.4",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/bun": "1.4.5",
     "@types/d3-array": "3.2.2",
     "@types/d3-scale": "4.0.9",
-    "@types/d3-shape": "3.1.8",
-    "@types/react": "19.2.17",
-    "@types/react-dom": "19.2.3",
-    "typescript": "7.0.2"
+    "@types/d3-shape": "3.2.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.1.2"
   }
 }
