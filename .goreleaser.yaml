@@ -5,7 +5,7 @@ project_name: starlogz
 
 before:
   hooks:
-    - mise run web:build
+    - sh -c 'cd web && bun install --frozen-lockfile && bun run build && test -f ../internal/server/ui/dist/manifest.json'
 
 builds:
   - id: starlogz

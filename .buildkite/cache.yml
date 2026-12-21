@@ -8,6 +8,33 @@ caches:
       - { checksum: [mise.toml, mise.lock, ".buildkite/plugins/mise-cache/hooks/*"] }
     target_paths:
       - ~/.cache/starlogz-mise
+  - name: mise_gonk
+    cache_key:
+      - starlogz-mise-gonk-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: MISE_VERSION }
+      - { checksum: [".buildkite/gonk/mise.toml", ".buildkite/gonk/mise.lock", ".buildkite/plugins/mise-cache/hooks/*"] }
+    target_paths:
+      - ~/.cache/starlogz-mise_gonk
+  - name: mise_deploy
+    cache_key:
+      - starlogz-mise-deploy-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: MISE_VERSION }
+      - { checksum: [".buildkite/deploy/mise.toml", ".buildkite/deploy/mise.lock", ".buildkite/plugins/mise-cache/hooks/*"] }
+    target_paths:
+      - ~/.cache/starlogz-mise_deploy
+  - name: mise_release
+    cache_key:
+      - starlogz-mise-release-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: MISE_VERSION }
+      - { checksum: [".buildkite/release/mise.toml", ".buildkite/release/mise.lock", ".buildkite/plugins/mise-cache/hooks/*"] }
+    target_paths:
+      - ~/.cache/starlogz-mise_release
   - name: mise_web
     cache_key:
       - starlogz-mise-web-v1

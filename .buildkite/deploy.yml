@@ -38,7 +38,9 @@ steps:
       - unset STARLOGZ_DEV_TFVARS
       - bin/deploy dev
     plugins:
-      - ./.buildkite/plugins/mise-cache: ~
+      - ./.buildkite/plugins/mise-cache:
+          dir: .buildkite/deploy
+          name: mise_deploy
       - ./.buildkite/plugins/go-cache:
           name: go_deploy
       - ./.buildkite/plugins/bun-cache: ~

@@ -52,6 +52,17 @@
       "groupName": "mise-tools"
     },
     {
+      "description": "Isolate protobuf and Connect codegen plugins; updates require regenerating committed clients",
+      "matchPackageNames": [
+        "@bufbuild/protoc-gen-es",
+        "@connectrpc/protoc-gen-connect-query",
+        "google.golang.org/protobuf/cmd/protoc-gen-go",
+        "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go"
+      ],
+      "groupName": "proto-codegen",
+      "automerge": false
+    },
+    {
       "description": "Group Buildkite plugins",
       "matchManagers": ["buildkite"],
       "groupName": "buildkite-plugins"

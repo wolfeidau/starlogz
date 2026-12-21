@@ -1,0 +1,6 @@
+[settings]
+experimental = true
+lockfile = true
+
+[tools]
+"github:wolfeidau/gonk" = "0.4.0"

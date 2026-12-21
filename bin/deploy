@@ -82,7 +82,7 @@ check_plan() {
 
 # Build
 echo "==> building"
-if ! mise run check:api; then
+if ! (buf lint && buf generate && git diff --exit-code -- api/ && test -z "$(git ls-files --others --exclude-standard -- api/)"); then
   echo "error: generated Go protobuf clients are not current"
   exit 1
 fi
