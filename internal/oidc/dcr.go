@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
+
 	"github.com/wolfeidau/starlogz/internal/store"
 )
 

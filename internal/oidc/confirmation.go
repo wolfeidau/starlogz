@@ -14,10 +14,11 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"golang.org/x/net/idna"
+
 	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	"github.com/wolfeidau/starlogz/internal/store"
 	"github.com/wolfeidau/starlogz/internal/wideevent"
-	"golang.org/x/net/idna"
 )
 
 const (

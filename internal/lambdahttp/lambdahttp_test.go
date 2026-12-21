@@ -10,6 +10,7 @@ import (
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/stretchr/testify/require"
+
 	"github.com/wolfeidau/starlogz/internal/lambdahttp"
 )
 

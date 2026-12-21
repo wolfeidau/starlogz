@@ -17,6 +17,7 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
+
 	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	"github.com/wolfeidau/starlogz/internal/store"
 	"github.com/wolfeidau/starlogz/internal/wideevent"
@@ -184,7 +185,7 @@ func NewServer(cfg Config, privkey jwk.Key) (*Server, error) {
 		revocation:                   cfg.Revocation,
 		refreshTokenGracePeriod:      refreshTokenGracePeriod,
 		retiredRefreshTokenRetention: retiredRefreshTokenRetention,
-		logger:                       slog.Default().With(slog.String("component", "oidc")),
+		logger:                       slog.Default().With(slog.String("component", "oidc")), //nolint:forbidigo // fallback when oidc.Config does not accept an injected logger
 		events:                       eventEmitter,
 	}, nil
 }
@@ -234,7 +235,7 @@ func (s *Server) ResourceMetadataURL() string {
 func (s *Server) VerifyJWT(ctx context.Context, tokenString string, _ *http.Request) (*auth.TokenInfo, error) {
 	verifiedToken, err := jwt.ParseString(tokenString, jwt.WithKey(jwa.ES384(), s.pubkey))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", auth.ErrInvalidToken, err)
+		return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
 	}
 
 	iss, ok := verifiedToken.Issuer()
@@ -262,7 +263,7 @@ func (s *Server) VerifyJWT(ctx context.Context, tokenString string, _ *http.Requ
 	revoked, err := s.revocation.IsTokenRevoked(ctx, jti)
 	if err != nil {
 		ctxlog.LoggerFrom(ctx).WarnContext(ctx, "token rejected: revocation check failed", slog.Any("error", err))
-		return nil, fmt.Errorf("%w: revocation check failed: %v", auth.ErrInvalidToken, err)
+		return nil, fmt.Errorf("%w: revocation check failed: %w", auth.ErrInvalidToken, err)
 	}
 	if revoked {
 		ctxlog.LoggerFrom(ctx).WarnContext(ctx, "token rejected: revoked")

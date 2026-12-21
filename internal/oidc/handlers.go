@@ -18,11 +18,12 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
+	"golang.org/x/oauth2"
+
 	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	storepkg "github.com/wolfeidau/starlogz/internal/store"
 	"github.com/wolfeidau/starlogz/internal/telemetry"
 	"github.com/wolfeidau/starlogz/internal/wideevent"
-	"golang.org/x/oauth2"
 )
 
 const (
@@ -740,7 +741,7 @@ func (s *Server) DCRHandler() http.Handler {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		if err := json.NewEncoder(w).Encode(resp); err != nil { //nolint:gosec // intentional: DCR response includes client_secret by spec
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
 			log.ErrorContext(ctx, "failed to write DCR response", slog.String("client_id", clientID), slog.Any("error", err))
 		}
 	})
@@ -857,7 +858,7 @@ func (s *Server) GitHubCallbackHandler() http.Handler {
 		)
 
 		// redirect_uri was validated against the registered client in AuthorizeHandler before being stored.
-		http.Redirect(w, r, redirectTo, http.StatusFound) //nolint:gosec
+		http.Redirect(w, r, redirectTo, http.StatusFound)
 	})
 	return s.events.HTTPHandler(wideevent.OAuthGitHubCallbackCompleted, handler)
 }

@@ -21,7 +21,8 @@ func (c *HTTPCmd) Run(ctx context.Context, globals *Globals) error {
 	}
 	defer cleanup()
 
-	l, err := net.Listen("tcp", c.ListenAddr)
+	var lc net.ListenConfig
+	l, err := lc.Listen(ctx, "tcp", c.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("failed to listen on %s: %w", c.ListenAddr, err)
 	}

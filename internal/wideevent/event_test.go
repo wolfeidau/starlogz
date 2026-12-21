@@ -14,8 +14,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
-	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/wolfeidau/starlogz/internal/ctxlog"
 )
 
 type capturePublisher struct {

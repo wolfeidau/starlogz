@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+
 	starlogzv1 "github.com/wolfeidau/starlogz/api/starlogz/v1"
 	"github.com/wolfeidau/starlogz/internal/operations"
 	"github.com/wolfeidau/starlogz/internal/store"

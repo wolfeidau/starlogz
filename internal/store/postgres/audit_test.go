@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
+
 	"github.com/wolfeidau/starlogz/internal/store"
 )
 
@@ -26,7 +27,7 @@ func TestAuditProjectSignalsBoundsAndIsolation(t *testing.T) {
 	oversized, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "oversized-fact",
-		Title:     strPtr("Oversized Fact"),
+		Title:     new("Oversized Fact"),
 		Content:   "See [[insight:missing-target]] " + strings.Repeat("x", 1600),
 		Tags:      []string{p.Slug, "shared-tag", "only-once"},
 		Category:  "fact",
@@ -39,7 +40,7 @@ func TestAuditProjectSignalsBoundsAndIsolation(t *testing.T) {
 	stale, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "stale-fact",
-		Title:     strPtr("Stale Fact"),
+		Title:     new("Stale Fact"),
 		Content:   "Older operational fact.",
 		Tags:      []string{"shared-tag"},
 		Category:  "fact",
@@ -52,7 +53,7 @@ func TestAuditProjectSignalsBoundsAndIsolation(t *testing.T) {
 	agingPlan, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "aging-plan",
-		Title:     strPtr("Aging Active Plan"),
+		Title:     new("Aging Active Plan"),
 		Content:   strings.Repeat("plan details ", 250),
 		Tags:      []string{"shared-tag"},
 		Category:  "plan",
@@ -104,7 +105,7 @@ func TestAuditProjectSignalsBoundsAndIsolation(t *testing.T) {
 		Content:      "Replaced by archived plan.",
 		Category:     "decision",
 		Status:       store.InsightStatusSuperseded,
-		SupersededBy: strPtr(archivedPlan.Key),
+		SupersededBy: new(archivedPlan.Key),
 		Source:       "user",
 		CreatedBy:    u.ID,
 	})
@@ -116,7 +117,7 @@ func TestAuditProjectSignalsBoundsAndIsolation(t *testing.T) {
 		Content:      "Replaced by nonexistent key.",
 		Category:     "decision",
 		Status:       store.InsightStatusSuperseded,
-		SupersededBy: strPtr("nonexistent-key"),
+		SupersededBy: new("nonexistent-key"),
 		Source:       "user",
 		CreatedBy:    u.ID,
 	})

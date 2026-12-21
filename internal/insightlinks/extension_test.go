@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/wolfeidau/starlogz/internal/insightlinks"
 	"github.com/yuin/goldmark/v2/ast"
+
+	"github.com/wolfeidau/starlogz/internal/insightlinks"
 )
 
 func TestTargets(t *testing.T) {
@@ -121,7 +122,7 @@ func FuzzTargets(f *testing.F) {
 	f.Add("[[insight:]] [[insight:valid]]")
 	f.Add("`[[insight:code]]`")
 
-	f.Fuzz(func(t *testing.T, content string) {
+	f.Fuzz(func(_ *testing.T, content string) {
 		_ = insightlinks.Targets(content)
 	})
 }
@@ -130,7 +131,7 @@ func FuzzRender(f *testing.F) {
 	f.Add("[[insight:target|label]]", "project")
 	f.Add("<script>alert(1)</script>", "project")
 
-	f.Fuzz(func(t *testing.T, content, project string) {
+	f.Fuzz(func(_ *testing.T, content, project string) {
 		_, _ = insightlinks.Render(content, project)
 	})
 }

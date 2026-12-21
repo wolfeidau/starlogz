@@ -17,13 +17,14 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	starlogzv1connect "github.com/wolfeidau/starlogz/api/starlogz/v1/starlogzv1connect"
 	"github.com/wolfeidau/starlogz/internal/middleware"
 	"github.com/wolfeidau/starlogz/internal/oidc"
 	"github.com/wolfeidau/starlogz/internal/operations"
 	"github.com/wolfeidau/starlogz/internal/store"
 	"github.com/wolfeidau/starlogz/internal/wideevent"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const name = "starlogz-mcp-server"
@@ -125,7 +126,7 @@ func New(cfg Config) (*Server, error) {
 
 	jwtAuth := mcpBearerAuth(oidcServer.VerifyJWT, oidcServer.ResourceMetadataURL())
 
-	mcpHandler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+	mcpHandler := mcp.NewStreamableHTTPHandler(func(_ *http.Request) *mcp.Server {
 		return mcpSrv.server
 	}, &mcp.StreamableHTTPOptions{
 		Stateless:                  true,
@@ -238,6 +239,6 @@ func (s *Server) healthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(health); err != nil {
-		slog.Default().Error("failed to write health response", slog.Any("error", err))
+		s.logger.ErrorContext(r.Context(), "failed to write health response", slog.Any("error", err))
 	}
 }

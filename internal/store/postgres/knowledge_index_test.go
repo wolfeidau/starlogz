@@ -8,11 +8,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
+
 	"github.com/wolfeidau/starlogz/internal/store"
 )
 
-func strPtr(v string) *string { return &v }
-
+//go:fix inline
 func TestKnowledgeIndexLifecycleAndValidation(t *testing.T) {
 	st := newTestStore(t)
 	ctx := t.Context()
@@ -37,13 +37,13 @@ func TestKnowledgeIndexLifecycleAndValidation(t *testing.T) {
 
 	_, err = st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID, Key: "k1", Content: "x", Category: "fact",
-		Status: store.InsightStatusActive, SupersededBy: strPtr("k2"), CreatedBy: u.ID,
+		Status: store.InsightStatusActive, SupersededBy: new("k2"), CreatedBy: u.ID,
 	})
 	require.ErrorIs(t, err, store.ErrInvalidSupersededBy)
 
 	_, err = st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID, Key: "self-key", Content: "x", Category: "fact",
-		Status: store.InsightStatusSuperseded, SupersededBy: strPtr("self-key"), CreatedBy: u.ID,
+		Status: store.InsightStatusSuperseded, SupersededBy: new("self-key"), CreatedBy: u.ID,
 	})
 	require.ErrorIs(t, err, store.ErrInvalidSupersededBy)
 
@@ -51,7 +51,7 @@ func TestKnowledgeIndexLifecycleAndValidation(t *testing.T) {
 	plan, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "plan-native-lambda",
-		Title:     strPtr("  Native Lambda Migration Plan \t\n"),
+		Title:     new("  Native Lambda Migration Plan \t\n"),
 		Content:   "Replace Lambda Web Adapter with native Go runtime.",
 		Tags:      []string{"lambda", "plan"},
 		Category:  "plan",
@@ -68,7 +68,7 @@ func TestKnowledgeIndexLifecycleAndValidation(t *testing.T) {
 	analysis, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "analysis-cold-start",
-		Title:     strPtr("Cold Start Breakdown"),
+		Title:     new("Cold Start Breakdown"),
 		Content:   "SSM fetch takes 160ms on cold start.",
 		Category:  "analysis",
 		Source:    "agent",
@@ -82,7 +82,7 @@ func TestKnowledgeIndexLifecycleAndValidation(t *testing.T) {
 		OrgID:        p.OrgID,
 		InsightID:    analysis.ID,
 		Status:       store.InsightStatusSuperseded,
-		SupersededBy: strPtr("missing-replacement"),
+		SupersededBy: new("missing-replacement"),
 		ChangedBy:    u.ID,
 	})
 	require.NoError(t, err)
@@ -106,7 +106,7 @@ func TestKnowledgeIndexLifecycleAndValidation(t *testing.T) {
 	supersededInactive, err := st.UpdateInsight(ctx, store.UpdateInsightParams{
 		OrgID:        p.OrgID,
 		InsightID:    analysis.ID,
-		SupersededBy: strPtr(plan.Key),
+		SupersededBy: new(plan.Key),
 		ChangedBy:    u.ID,
 	})
 	require.NoError(t, err)
@@ -133,7 +133,7 @@ func TestKnowledgeIndexLifecycleAndValidation(t *testing.T) {
 	clearedTitle, err := st.UpdateInsight(ctx, store.UpdateInsightParams{
 		OrgID:     p.OrgID,
 		InsightID: plan.ID,
-		Title:     strPtr("   "),
+		Title:     new("   "),
 		ChangedBy: u.ID,
 	})
 	require.NoError(t, err)
@@ -156,7 +156,7 @@ func TestKnowledgeIndexLifecycleAndValidation(t *testing.T) {
 		OrgID:        p.OrgID,
 		InsightID:    analysis.ID,
 		Status:       store.InsightStatusActive,
-		SupersededBy: strPtr(plan.Key),
+		SupersededBy: new(plan.Key),
 		ChangedBy:    u.ID,
 	})
 	require.ErrorIs(t, err, store.ErrInvalidSupersededBy)
@@ -170,7 +170,7 @@ func TestKnowledgeIndexVerificationAndRevisions(t *testing.T) {
 	created, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "verify-target",
-		Title:     strPtr("Initial Title"),
+		Title:     new("Initial Title"),
 		Content:   "Initial body",
 		Tags:      []string{"ops"},
 		Category:  "fact",
@@ -191,7 +191,7 @@ func TestKnowledgeIndexVerificationAndRevisions(t *testing.T) {
 	metaUpdated, err := st.UpdateInsight(ctx, store.UpdateInsightParams{
 		OrgID:     p.OrgID,
 		InsightID: created.ID,
-		Title:     strPtr("Renamed Title"),
+		Title:     new("Renamed Title"),
 		Category:  "analysis",
 		Status:    store.InsightStatusArchived,
 		ChangedBy: u.ID,
@@ -266,7 +266,7 @@ func TestKnowledgeIndexLinksAcrossStatuses(t *testing.T) {
 	plan, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "plan-oauth-cimd",
-		Title:     strPtr("OAuth CIMD Plan"),
+		Title:     new("OAuth CIMD Plan"),
 		Content:   "Detailed rollout plan.",
 		Category:  "plan",
 		Status:    store.InsightStatusArchived,
@@ -278,7 +278,7 @@ func TestKnowledgeIndexLinksAcrossStatuses(t *testing.T) {
 	pitfall, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "cimd-grant-filtering",
-		Title:     strPtr("CIMD Grant Filtering"),
+		Title:     new("CIMD Grant Filtering"),
 		Content:   "Ignore unsupported grant types; see [[insight:plan-oauth-cimd]].",
 		Category:  "fact",
 		Source:    "repo",
@@ -316,7 +316,7 @@ func TestWeightedSearchAndPrefixMode(t *testing.T) {
 	keyHit, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "lambda-coldstart_profile",
-		Title:     strPtr("Runtime Startup Breakdown"),
+		Title:     new("Runtime Startup Breakdown"),
 		Content:   "Measured timing breakdown for serverless handler initialization.",
 		Category:  "insight",
 		Source:    "agent",
@@ -336,7 +336,7 @@ func TestWeightedSearchAndPrefixMode(t *testing.T) {
 	longDoc, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "long-background-plan",
-		Title:     strPtr("General Architecture Notes"),
+		Title:     new("General Architecture Notes"),
 		Content:   strings.Repeat("background filler details about infrastructure ", 80) + "zephyrtoken " + strings.Repeat("more context ", 40),
 		Category:  "plan",
 		Source:    "agent",
@@ -347,7 +347,7 @@ func TestWeightedSearchAndPrefixMode(t *testing.T) {
 	shortNote, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID,
 		Key:       "zephyrtoken-pitfall",
-		Title:     strPtr("Zephyrtoken Pitfall"),
+		Title:     new("Zephyrtoken Pitfall"),
 		Content:   "Always check zephyrtoken expiry before retry.",
 		Category:  "fact",
 		Source:    "repo",
@@ -426,7 +426,7 @@ func TestSearchAndListFiltersAndCompactList(t *testing.T) {
 
 	supersededFact, err := st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID, Key: "old-fact", Content: "filterneedle old superseded fact",
-		Category: "fact", Status: store.InsightStatusSuperseded, SupersededBy: strPtr(activeFact.Key), Source: "repo", CreatedBy: u.ID,
+		Category: "fact", Status: store.InsightStatusSuperseded, SupersededBy: new(activeFact.Key), Source: "repo", CreatedBy: u.ID,
 	})
 	require.NoError(t, err)
 
@@ -533,7 +533,7 @@ func TestListTagsAndDashboardStatusScoping(t *testing.T) {
 
 	_, err = st.WriteInsight(ctx, store.WriteInsightParams{
 		ProjectID: p.ID, Key: "superseded-one", Content: "superseded", Tags: []string{"superseded-only-tag"},
-		Category: "decision", Status: store.InsightStatusSuperseded, SupersededBy: strPtr(active.Key), Source: "user", CreatedBy: u.ID,
+		Category: "decision", Status: store.InsightStatusSuperseded, SupersededBy: new(active.Key), Source: "user", CreatedBy: u.ID,
 	})
 	require.NoError(t, err)
 

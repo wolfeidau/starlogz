@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"connectrpc.com/connect/v2"
+
 	"github.com/wolfeidau/starlogz/internal/ctxlog"
 )
 
