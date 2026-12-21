@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	"github.com/wolfeidau/starlogz/internal/insightlinks"
 	"github.com/wolfeidau/starlogz/internal/store"
@@ -1884,6 +1885,7 @@ func (s *Store) SearchInsights(ctx context.Context, p store.SearchInsightsParams
 		query += " AND key IS NOT NULL"
 	case store.InsightKeyedUnkeyed:
 		query += " AND key IS NULL"
+	case store.InsightKeyedAll:
 	}
 	if len(p.ExcludeIDs) > 0 {
 		args = append(args, p.ExcludeIDs)
@@ -1996,7 +1998,7 @@ func hasWebSearchSyntax(raw string) bool {
 	if strings.ContainsRune(raw, '"') {
 		return true
 	}
-	for _, field := range strings.Fields(raw) {
+	for field := range strings.FieldsSeq(raw) {
 		if field == "OR" {
 			return true
 		}
@@ -2079,6 +2081,7 @@ func (s *Store) ListInsights(ctx context.Context, p store.ListInsightsParams) (*
 		query += " AND key IS NOT NULL"
 	case store.InsightKeyedUnkeyed:
 		query += " AND key IS NULL"
+	case store.InsightKeyedAll:
 	}
 	if p.After != nil {
 		args = append(args, p.After.UpdatedAt, p.After.ID)

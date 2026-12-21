@@ -12,8 +12,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/wolfeidau/starlogz/internal/ctxlog"
 )
 
 const (
@@ -134,7 +135,7 @@ func NewEmitter(publisher EventPublisher, environment, serviceVersion string, lo
 		publisher = NoopPublisher{}
 	}
 	if logger == nil {
-		logger = slog.Default()
+		logger = slog.New(slog.DiscardHandler)
 	}
 	emitter := &Emitter{
 		publisher: publisher, environment: environment, serviceVersion: serviceVersion,

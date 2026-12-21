@@ -22,13 +22,13 @@ internal/middleware/              HTTP middleware (access log, CORS)
 internal/lambdahttp/              API Gateway HTTP API (payload v2) event ↔ net/http adapter for the Lambda runtime
 internal/oidc/                    OAuth2/OIDC server — JWKS, discovery, DCR, JWT verify, logout
 internal/server/                  HTTP mux, MCP tool handlers, health endpoint
-internal/server/public/           generated dashboard assets embedded in the server binary
+internal/server/ui/dist/          generated dashboard assets embedded in the server binary (placeholder fallback in internal/server/ui/placeholder/)
 internal/store/                   store interface + types (Insight, WriteInsightParams, …)
 internal/store/postgres/          PostgreSQL implementation + migration runner
 internal/store/postgres/migrations/  embedded SQL migration files (1–34)
 internal/telemetry/               OTel init (traces + metrics via OTLP gRPC)
 spec/                             current contracts and implemented decision records
-ui/                               React dashboard source and generated Connect clients
+web/                              React dashboard source (`web/src/`), tests, and generated TypeScript Connect clients (`web/src/gen/`)
 ```
 
 
@@ -104,20 +104,25 @@ Tools advertise titles and annotations: read-only tools set `readOnlyHint`, only
 
 ## Build and test
 
-Run project commands through `mise exec --` so the repository's configured tool versions are used. Build the dashboard assets before Go package loading; `internal/server/web.go` embeds `internal/server/public/*`. `bun run build` (`ui/build.ts`) wipes that directory and writes code-split, content-hashed assets plus `internal/server/public/manifest.json` (`{script, styles}`). The manifest is generated, never committed, and the server panics at startup without it. Hashed files are served immutable; the HTML shell and manifest are `no-cache`. Any check comparing deployed dashboard JS/CSS must compare the manifest's hashed file names.
+Run project commands through `mise exec --` so the repository's configured tool versions are used. `internal/server/web.go` embeds `internal/server/ui/` via `//go:embed pages/index.html all:ui`: when `internal/server/ui/dist/manifest.json` is present it serves the code-split, content-hashed dashboard bundle (`{script, styles}`); on a fresh clone without built assets it falls back to the committed `internal/server/ui/placeholder/index.html` so Go builds, tests, and linters run without Bun. `mise run web:build` (`web/build.ts`) wipes `internal/server/ui/dist/` and writes the hashed assets and `manifest.json` (gitignored, never committed). Hashed files are served immutable; the HTML shell and manifest are `no-cache`. Any check comparing deployed dashboard JS/CSS must compare the manifest's hashed file names.
 
 ```bash
+# Preview affected targets or run all local checks via gonk (same task graph as Buildkite CI)
+mise exec -- gonk plan --explain
+mise exec -- gonk run
+mise exec -- gonk run --all
+
 # Install UI dependencies and generate embedded dashboard assets
-mise exec -- bun install --frozen-lockfile
-mise exec -- bun run build
+(cd web && mise exec -- bun install --frozen-lockfile)
+mise run web:build
 
 # Build
 mise exec -- go build ./...
 
 # Run all tests (store tests spin up a real PostgreSQL container via testcontainers-go)
-mise exec -- go test ./...
+mise exec -- go test -race -count=1 ./...
 
-# Consistency checks (go mod tidy, generated stubs, UI typecheck/lint); lefthook and CI both run this
+# Consistency checks (go mod tidy, Buf API stubs, web layout/typecheck/lint)
 mise run check
 
 # Generate a signing key (once)
@@ -142,12 +147,12 @@ CI deploys dev from the `starlogz-deploy` Buildkite pipeline, triggered by `main
 
 Deploy Lambda changes with `mise exec -- bin/deploy`; Terraform consumes the artifact uploaded by that script and does not build or upload application code itself. Lambda runs `starlogz-server lambda` (native runtime API, no web adapter layer); use `http` for local and self-hosted listeners.
 
-Generated protobuf clients under `api/gen/proto/` are checked in as exact
+Generated protobuf clients under `api/starlogz/v1/` and `web/src/gen/` are checked in as exact
 generator output. Do not format or lint them. After changing a proto or generator
-dependency, run `mise exec -- bun run proto:generate` and commit the result.
-`mise exec -- bun run proto:check` regenerates the clients and fails if tracked or
-untracked output differs from the index. Deploys require a clean working tree and
-run this check before packaging.
+dependency, run `mise run gen:api` and commit the result.
+`mise run check:api` and `mise run check:web` regenerate the clients and fail if
+tracked or untracked output differs from the index. Deploys require a clean
+working tree and run these checks before packaging.
 
 Key env vars:
 
@@ -242,6 +247,18 @@ OAuth2/OIDC protocol logic lives in `internal/oidc/`. Dashboard client and opaqu
 Tokens are ES384-signed JWTs. Every issued token must include a `jti` (UUID v4). `VerifyJWT` checks the `jti` through the persistent `RevocationStore` before accepting a token.
 
 The first-party dashboard OAuth client registers the `authorization_code` grant only. It exchanges the code for an access token, then creates an opaque database-backed web session; it does not retain an OAuth refresh grant.
+
+### Web layout
+
+`web/src` is grouped by layer and route feature, with tests next to their modules:
+
+- `src/gen/` holds generated Connect and Protobuf TypeScript clients (`web/buf.gen.yaml`). Do not edit or lint it.
+- `src/lib/` holds pure TypeScript helpers with no React components or CSS. It imports only `src/gen/` and `src/lib/`.
+- `src/ui/` holds shared components, hooks, and chrome styles. It imports only `src/gen/`, `src/lib/`, and `src/ui/`.
+- `src/routes/` holds isolated route features (`insights/`, `insight_detail/`, `overview/`, `hygiene/`, `operations/`). Route folders import `src/gen/`, `src/lib/`, `src/ui/`, and their own subtree, never sibling route folders (route tests may import `src/router.tsx`).
+- `src/shell/` and `src/router.tsx` wire the app shell and routes; `src/main.tsx` mounts the application.
+
+`mise run check:web:layout` (`web/scripts/check-layout.sh`) enforces these boundaries, and `mise run check:web` and `gonk` run it. `web/tsconfig.json` excludes tests and sets `"types": []` so browser code cannot rely on Bun globals; `web/tsconfig.test.json` adds `"types": ["bun"]` for tests and `web/build.ts`.
 
 ---
 

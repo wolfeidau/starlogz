@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/aws/aws-lambda-go/lambda"
+
 	"github.com/wolfeidau/starlogz/internal/lambdahttp"
 )
 

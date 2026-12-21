@@ -8,12 +8,10 @@ key.jwk
 # terraform
 infra/terraform/terraform.tfvars
 infra/terraform/.terraform/
-infra/terraform/.terraform.lock.hcl
 infra/terraform/output.tfplan
 infra/terraform/terraform.tfstate
 infra/terraform/terraform.tfstate.backup
 infra/ci/.terraform/
-infra/ci/.terraform.lock.hcl
 infra/ci/*.tfplan
 infra/ci/terraform.tfvars
 logs/
@@ -21,9 +19,7 @@ logs/
 /json.log
 /tests.json
 /starlogz-server
-/sarif-annotate
-/golangci-lint.sarif
-/tflint.sarif
 
 # generated frontend bundle embedded by the Go server
-/internal/server/public/
+/internal/server/ui/dist/
+node_modules/

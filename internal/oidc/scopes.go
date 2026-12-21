@@ -71,6 +71,6 @@ func writeOAuthError(w http.ResponseWriter, errCode, description string, status 
 		"error":             errCode,
 		"error_description": description,
 	}); err != nil {
-		slog.Default().Error("failed to write OAuth error", slog.Any("error", err))
+		slog.Default().Error("failed to write OAuth error", slog.Any("error", err)) //nolint:forbidigo // package-level helper has no request logger
 	}
 }

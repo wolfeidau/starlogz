@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	"github.com/wolfeidau/starlogz/internal/oidc"
 	"github.com/wolfeidau/starlogz/internal/store"
@@ -239,7 +240,7 @@ func exchangeUICode(ctx context.Context, oidcServer *oidc.Server, code, verifier
 		clientIDKey:     {uiClientID},
 		"code_verifier": {verifier},
 	}
-	req := httptest.NewRequest(http.MethodPost, "/oauth2/token", strings.NewReader(form.Encode())).WithContext(ctx)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/oauth2/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rr := httptest.NewRecorder()
 	oidcServer.TokenHandler().ServeHTTP(rr, req)
@@ -269,8 +270,7 @@ func cookieSettings(r *http.Request, ttl time.Duration) cookieConfig {
 }
 
 func namedCookie(name, value string, cfg cookieConfig) *http.Cookie {
-	// Secure is intentionally false on plain localhost development, and true for TLS/proxied HTTPS.
-	//nolint:gosec
+	//nolint:gosec // Secure is intentionally false on plain localhost development and true for TLS/proxied HTTPS.
 	return &http.Cookie{
 		Name:     name,
 		Value:    value,

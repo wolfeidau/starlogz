@@ -46,6 +46,34 @@
       "groupName": "testing"
     },
     {
+      "description": "Group mise tool updates",
+      "matchManagers": ["mise"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "mise-tools"
+    },
+    {
+      "description": "Group Buildkite plugins",
+      "matchManagers": ["buildkite"],
+      "groupName": "buildkite-plugins"
+    },
+    {
+      "description": "connectrpc.com only answers go-get for the module root, so look the codegen tool up by its module",
+      "matchManagers": ["mise"],
+      "matchPackageNames": [
+        "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go"
+      ],
+      "overridePackageName": "connectrpc.com/connect/v2"
+    },
+    {
+      "description": "Majors of modules coupled to generated code need regeneration and a planned migration",
+      "matchPackageNames": [
+        "/(^|:)connectrpc\\.com/connect/",
+        "/(^|:)google\\.golang\\.org/protobuf/"
+      ],
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
       "description": "Do not automerge major updates",
       "matchUpdateTypes": ["major"],
       "automerge": false

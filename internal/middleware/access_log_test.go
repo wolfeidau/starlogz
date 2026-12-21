@@ -11,15 +11,16 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/wolfeidau/starlogz/internal/ctxlog"
 )
 
 func TestAccessLogEmitsBoundedRequestEvent(t *testing.T) {
 	var output bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /oauth2/{action}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /oauth2/{action}", func(w http.ResponseWriter, _ *http.Request) {
 		_, err := w.Write([]byte("ok"))
 		require.NoError(t, err)
 	})

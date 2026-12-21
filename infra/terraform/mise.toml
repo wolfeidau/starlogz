@@ -1,0 +1,7 @@
+[settings]
+experimental = true
+lockfile = true
+
+[tools]
+terraform = "1.17.3"
+tflint = "0.66.0"

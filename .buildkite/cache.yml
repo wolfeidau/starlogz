@@ -8,6 +8,33 @@ caches:
       - { checksum: [mise.toml, mise.lock, ".buildkite/plugins/mise-cache/hooks/*"] }
     target_paths:
       - ~/.cache/starlogz-mise
+  - name: mise_web
+    cache_key:
+      - starlogz-mise-web-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: MISE_VERSION }
+      - { checksum: ["web/mise.toml", "web/mise.lock", ".buildkite/plugins/mise-cache/hooks/*"] }
+    target_paths:
+      - ~/.cache/starlogz-mise_web
+  - name: mise_terraform
+    cache_key:
+      - starlogz-mise-terraform-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: MISE_VERSION }
+      - { checksum: ["infra/terraform/mise.toml", "infra/terraform/mise.lock", ".buildkite/plugins/mise-cache/hooks/*"] }
+    target_paths:
+      - ~/.cache/starlogz-mise_terraform
+  - name: mise_ci
+    cache_key:
+      - starlogz-mise-ci-v1
+      - { agent: os }
+      - { agent: arch }
+      - { env: MISE_VERSION }
+      - { checksum: ["infra/ci/mise.toml", "infra/ci/mise.lock", ".buildkite/plugins/mise-cache/hooks/*"] }
+    target_paths:
+      - ~/.cache/starlogz-mise_ci
   - name: go_lint
     cache_key:
       - starlogz-go-lint-v1
@@ -26,9 +53,9 @@ caches:
       - { checksum: [go.mod, go.sum, "**/*.go"] }
     target_paths:
       - ~/.cache/starlogz-go
-  - name: go_check
+  - name: go_build
     cache_key:
-      - starlogz-go-check-v1
+      - starlogz-go-build-v1
       - { agent: os }
       - { agent: arch }
       - { env: GO_CACHE_VERSION, fallback_limit: true }
@@ -49,6 +76,6 @@ caches:
       - starlogz-bun-v1
       - { agent: os }
       - { agent: arch }
-      - { checksum: [bun.lock] }
+      - { checksum: [web/bun.lock] }
     target_paths:
       - ~/.cache/starlogz-bun

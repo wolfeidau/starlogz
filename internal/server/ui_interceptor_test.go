@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/require"
+
 	"github.com/wolfeidau/starlogz/internal/ctxlog"
 )
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -16,13 +17,14 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	starlogzv1connect "github.com/wolfeidau/starlogz/api/gen/proto/go/starlogz/v1/starlogzv1connect"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	starlogzv1connect "github.com/wolfeidau/starlogz/api/starlogz/v1/starlogzv1connect"
 	"github.com/wolfeidau/starlogz/internal/middleware"
 	"github.com/wolfeidau/starlogz/internal/oidc"
 	"github.com/wolfeidau/starlogz/internal/operations"
 	"github.com/wolfeidau/starlogz/internal/store"
 	"github.com/wolfeidau/starlogz/internal/wideevent"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const name = "starlogz-mcp-server"
@@ -48,6 +50,7 @@ type Config struct {
 	SentryHandler                func(http.Handler) http.Handler
 	Events                       *wideevent.Emitter
 	Version                      string // defaults to "devel"
+	WebFS                        fs.FS  // overrides embedded UI assets; nil uses the compiled bundle
 }
 
 // Server is the configured HTTP server ready to serve requests.
@@ -123,7 +126,7 @@ func New(cfg Config) (*Server, error) {
 
 	jwtAuth := mcpBearerAuth(oidcServer.VerifyJWT, oidcServer.ResourceMetadataURL())
 
-	mcpHandler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+	mcpHandler := mcp.NewStreamableHTTPHandler(func(_ *http.Request) *mcp.Server {
 		return mcpSrv.server
 	}, &mcp.StreamableHTTPOptions{
 		Stateless:                  true,
@@ -132,6 +135,11 @@ func New(cfg Config) (*Server, error) {
 
 	authenticatedHandler := jwtAuth(mcpHandler)
 	metadata := oidcServer.ProtectedResourceMeta()
+
+	assets, err := loadWebAssets(cfg.WebFS)
+	if err != nil {
+		return nil, err
+	}
 
 	mux := http.NewServeMux()
 	retiredRefreshTokenRetention := oidc.DefaultRetiredRefreshTokenRetention
@@ -147,11 +155,11 @@ func New(cfg Config) (*Server, error) {
 	uiMux := http.NewServeMux()
 	connecthttp.Mount(uiMux, uiServer)
 	mux.Handle("/"+starlogzv1connect.UIServiceName+"/", srv.uiAuthMiddleware(middleware.Route(uiMux)))
-	mux.Handle("/public/", publicHandler())
-	mux.HandleFunc("/{$}", srv.redirectIfSession(pageHandler("starlogz")).ServeHTTP)
-	mux.HandleFunc("/dashboard", pageHandler("starlogz dashboard"))
-	mux.HandleFunc("/dashboard/", pageHandler("starlogz dashboard"))
-	mux.HandleFunc("/admin/operations", pageHandler("starlogz operations"))
+	mux.Handle("/public/", assets.publicHandler())
+	mux.HandleFunc("/{$}", srv.redirectIfSession(assets.pageHandler("starlogz")).ServeHTTP)
+	mux.HandleFunc("/dashboard", assets.pageHandler("starlogz dashboard"))
+	mux.HandleFunc("/dashboard/", assets.pageHandler("starlogz dashboard"))
+	mux.HandleFunc("/admin/operations", assets.pageHandler("starlogz operations"))
 	mux.HandleFunc("/login", srv.loginHandler(cfg.BaseURL))
 	mux.HandleFunc("/logout", srv.uiLogoutHandler())
 	mux.HandleFunc("/ui/auth/callback", srv.uiCallbackHandler(oidcServer, cfg.BaseURL))
@@ -231,6 +239,6 @@ func (s *Server) healthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(health); err != nil {
-		slog.Default().Error("failed to write health response", slog.Any("error", err))
+		s.logger.ErrorContext(r.Context(), "failed to write health response", slog.Any("error", err))
 	}
 }

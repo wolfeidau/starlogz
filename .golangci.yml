@@ -1,47 +1,83 @@
 version: "2"
 linters:
+  default: none
   enable:
-    - errcheck
     - bodyclose
+    - contextcheck
+    - depguard
+    - durationcheck
+    - errcheck
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - gocognit
+    - gocritic
+    - gosec
     - govet
     - ineffassign
     - intrange
-    - staticcheck
-    - unused
-    - gosec
-    - gocritic
-    - goconst
-    - usetesting
-    - usestdlibvars
-    - testifylint
+    - misspell
+    - modernize
+    - nilerr
+    - noctx
+    - nolintlint
+    - revive
+    - rowserrcheck
     - sloglint
+    - sqlclosecheck
+    - staticcheck
+    - testifylint
     - thelper
-    - contextcheck
+    - unconvert
+    - unparam
+    - unused
+    - usestdlibvars
+    - usetesting
   settings:
-    usetesting:
-      context-background: true
-      context-todo: true
+    depguard:
+      rules:
+        testify:
+          deny:
+            - pkg: github.com/stretchr/testify/assert
+              desc: use testify/require so tests fail fast
+    exhaustive:
+      default-signifies-exhaustive: true
+    forbidigo:
+      forbid:
+        - pattern: ^slog\.(Default|Debug|Info|Warn|Error)(Context)?$
+          msg: pass the logger via Globals.Logger or struct field
+    gocognit:
+      # Raised from 25 for 10 legacy functions (26-44) in oidc/operations/postgres; lower as they are refactored.
+      min-complexity: 45
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: context-as-argument
+          arguments:
+            - allow-types-before: "*testing.T"
+        - name: redefines-builtin-id
+        - name: unused-parameter
     testifylint:
       disable-all: true
       enable:
         - require-error
         - useless-assert
         - len
+    usetesting:
+      context-background: true
+      context-todo: true
   exclusions:
     generated: lax
     presets:
-      - comments
-      - common-false-positives
-      - legacy
+      - std-error-handling
     rules:
-      - path: "_test\\.go"
-        linters:
-          - goconst
-          - gosec
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
+      - path: _test\.go
+        linters: [forbidigo, gosec, noctx]
+      # Package-level middleware/telemetry/ctxlog/testutil helpers and entrypoint setup use slog.Default by design.
+      - path: ^(cmd/starlogz-server|internal/ctxlog|internal/middleware|internal/telemetry|internal/testutil)/
+        linters: [forbidigo]
 formatters:
   enable:
     - gci
@@ -51,15 +87,13 @@ formatters:
       sections:
         - standard
         - default
+        - localmodule
     gofmt:
       rewrite-rules:
         - pattern: "interface{}"
           replacement: "any"
         - pattern: "a[b:len(a)]"
           replacement: "a[b:]"
-  exclusions:
-    generated: lax
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

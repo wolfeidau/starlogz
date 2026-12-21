@@ -1,0 +1,68 @@
+group: ":mag: starlogz"
+
+global_inputs:
+  - ".buildkite/**"
+
+global_excludes:
+  - "**/*.md"
+  - "spec/**"
+
+steps:
+  lint:
+    label: ":golangci-lint: lint"
+    command: "mise run check:tidy && mise run check:api && golangci-lint run --verbose --timeout 3m && shellcheck install.sh .buildkite/plugins/*/hooks/* bin/deploy infra/sam/run infra/sam/smoke web/scripts/check-layout.sh"
+    add_inputs:
+      - "api/**"
+      - "buf.yaml"
+      - "buf.gen.yaml"
+      - "install.sh"
+      - "bin/deploy"
+      - "infra/sam/run"
+      - "infra/sam/smoke"
+      - "web/scripts/check-layout.sh"
+    retry:
+      automatic:
+        # mise-cache exits 75 when GitHub downloads fail.
+        - exit_status: 75
+          limit: 2
+    plugins:
+      - ./.buildkite/plugins/mise-cache: ~
+      - ./.buildkite/plugins/go-cache:
+          name: go_lint
+
+  test:
+    label: ":go: test"
+    command: "go test -race -count=1 -json -coverprofile=coverage.out -coverpkg=./... ./... > tests.json"
+    env:
+      # The tests' go build inherits -race, so it reuses go test's packages and the real binary is checked too.
+      GOFLAGS: "-race"
+      # Each real-binary run would otherwise sleep 1s at exit.
+      GORACE: "atexit_sleep_ms=0"
+    artifact_paths:
+      - coverage.out
+      - tests.json
+    retry:
+      automatic:
+        - exit_status: 75
+          limit: 2
+    plugins:
+      - ./.buildkite/plugins/mise-cache: ~
+      # v1.0.0, pinned by commit.
+      - wolfeidau/go-test-annotate#4064140be6eb80883def24bfdbf079c2fe0b34a2:
+          file: tests.json
+          tparse-version: v0.18.0
+      - ./.buildkite/plugins/go-cache:
+          name: go_test
+
+  build:
+    label: ":goreleaser: snapshot"
+    # Skip before hooks (web:build) so Go builds stay decoupled from Bun; web-build and release/deploy verify the full bundle.
+    command: "GOOS=linux GOARCH=amd64 goreleaser build --clean --snapshot --single-target --skip=before"
+    retry:
+      automatic:
+        - exit_status: 75
+          limit: 2
+    plugins:
+      - ./.buildkite/plugins/mise-cache: ~
+      - ./.buildkite/plugins/go-cache:
+          name: go_build

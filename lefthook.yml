@@ -3,7 +3,15 @@
 pre-commit:
   parallel: true
   jobs:
-    - name: lint
+    - name: tidy
+      glob: "*.{go,mod,sum}"
+      run: mise run check:tidy
+    - name: go-lint
+      glob: "*.go"
       run: golangci-lint run
-    - name: check
-      run: mise run check
+    - name: api
+      glob: "api/**"
+      run: mise run check:api
+    - name: web
+      glob: "web/**"
+      run: mise run check:web

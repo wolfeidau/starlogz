@@ -14,6 +14,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	"github.com/wolfeidau/starlogz/internal/store"
 	"github.com/wolfeidau/starlogz/internal/wideevent"
@@ -429,12 +430,12 @@ var (
 		s := addTelemetrySchema(inputSchemaFor[insightWriteInput]())
 		s.Properties[projectSchemaProperty].MinLength = new(1)
 		s.Properties["content"].MinLength = new(1)
-		s.Properties["title"].MaxLength = jsonschema.Ptr(store.MaxInsightTitleChars)
+		s.Properties["title"].MaxLength = new(store.MaxInsightTitleChars)
 		s.Properties["category"].Enum = insightCategoriesEnum
 		s.Properties["source"].Enum = []any{"user", "repo", "agent", "command"}
 		s.Properties["status"].Enum = insightStatusesEnum
 		s.Properties["expected_revision"].Minimum = new(0.0)
-		s.Properties["expected_revision"].Maximum = jsonschema.Ptr(float64(store.MaxInsightRevision))
+		s.Properties["expected_revision"].Maximum = new(float64(store.MaxInsightRevision))
 		s.Required = []string{projectSchemaProperty, "content", "category", "source", telemetrySchemaProperty}
 		return s
 	}()
@@ -472,9 +473,9 @@ var (
 		s.Properties["id"].MinLength = new(1)
 		s.Properties["id"].Format = uuidSchemaFormat
 		s.Properties["target_revision"].Minimum = new(1.0)
-		s.Properties["target_revision"].Maximum = jsonschema.Ptr(float64(store.MaxInsightRevision))
+		s.Properties["target_revision"].Maximum = new(float64(store.MaxInsightRevision))
 		s.Properties["expected_revision"].Minimum = new(1.0)
-		s.Properties["expected_revision"].Maximum = jsonschema.Ptr(float64(store.MaxInsightRevision))
+		s.Properties["expected_revision"].Maximum = new(float64(store.MaxInsightRevision))
 		s.Required = []string{projectSchemaProperty, "id", "target_revision", "expected_revision", telemetrySchemaProperty}
 		return s
 	}()
@@ -490,7 +491,7 @@ var (
 		s.Properties["categories"].Items.Enum = insightCategoriesEnum
 		s.Properties["limit"].Minimum = new(0.0)
 		s.Properties["limit"].Maximum = new(100.0)
-		s.Properties["exclude_ids"].MaxItems = jsonschema.Ptr(store.MaxInsightSearchExcludeIDs)
+		s.Properties["exclude_ids"].MaxItems = new(store.MaxInsightSearchExcludeIDs)
 		s.Properties["exclude_ids"].Items.Format = uuidSchemaFormat
 		s.Properties["detail"].Enum = []any{searchDetailStandard, searchDetailBrief}
 		s.Required = []string{projectSchemaProperty, "query", telemetrySchemaProperty}
@@ -515,7 +516,7 @@ var (
 		s.Properties["id"].MinLength = new(1)
 		s.Properties["id"].Format = uuidSchemaFormat
 		s.Properties["expected_revision"].Minimum = new(1.0)
-		s.Properties["expected_revision"].Maximum = jsonschema.Ptr(float64(store.MaxInsightRevision))
+		s.Properties["expected_revision"].Maximum = new(float64(store.MaxInsightRevision))
 		s.Required = []string{"id", telemetrySchemaProperty}
 		return s
 	}()
@@ -533,11 +534,11 @@ var (
 		s := addTelemetrySchema(inputSchemaFor[insightUpdateInput]())
 		s.Properties["id"].MinLength = new(1)
 		s.Properties["id"].Format = uuidSchemaFormat
-		s.Properties["title"].MaxLength = jsonschema.Ptr(store.MaxInsightTitleChars)
+		s.Properties["title"].MaxLength = new(store.MaxInsightTitleChars)
 		s.Properties["category"].Enum = insightCategoriesEnum
 		s.Properties["status"].Enum = insightStatusesEnum
 		s.Properties["expected_revision"].Minimum = new(1.0)
-		s.Properties["expected_revision"].Maximum = jsonschema.Ptr(float64(store.MaxInsightRevision))
+		s.Properties["expected_revision"].Maximum = new(float64(store.MaxInsightRevision))
 		s.Required = []string{"id", telemetrySchemaProperty}
 		return s
 	}()
@@ -546,15 +547,15 @@ var (
 		s := addTelemetrySchema(inputSchemaFor[insightAuditInput]())
 		s.Properties[projectSchemaProperty].MinLength = new(1)
 		s.Properties["stale_days"].Minimum = new(1.0)
-		s.Properties["stale_days"].Maximum = jsonschema.Ptr(float64(store.MaxAuditStaleDays))
+		s.Properties["stale_days"].Maximum = new(float64(store.MaxAuditStaleDays))
 		s.Properties["active_plan_days"].Minimum = new(1.0)
-		s.Properties["active_plan_days"].Maximum = jsonschema.Ptr(float64(store.MaxAuditActivePlanDays))
-		s.Properties["oversized_chars"].Minimum = jsonschema.Ptr(float64(store.MinAuditOversizedChars))
-		s.Properties["oversized_chars"].Maximum = jsonschema.Ptr(float64(store.MaxAuditOversizedChars))
+		s.Properties["active_plan_days"].Maximum = new(float64(store.MaxAuditActivePlanDays))
+		s.Properties["oversized_chars"].Minimum = new(float64(store.MinAuditOversizedChars))
+		s.Properties["oversized_chars"].Maximum = new(float64(store.MaxAuditOversizedChars))
 		s.Properties["old_keyless_days"].Minimum = new(1.0)
-		s.Properties["old_keyless_days"].Maximum = jsonschema.Ptr(float64(store.MaxAuditOldKeylessDays))
+		s.Properties["old_keyless_days"].Maximum = new(float64(store.MaxAuditOldKeylessDays))
 		s.Properties["limit"].Minimum = new(1.0)
-		s.Properties["limit"].Maximum = jsonschema.Ptr(float64(store.MaxAuditLimit))
+		s.Properties["limit"].Maximum = new(float64(store.MaxAuditLimit))
 		s.Required = []string{projectSchemaProperty, telemetrySchemaProperty}
 		return s
 	}()
@@ -727,7 +728,7 @@ func (ms *mcpServer) projectEnsure(ctx context.Context, req *mcp.CallToolRequest
 
 func (ms *mcpServer) insightWrite(ctx context.Context, req *mcp.CallToolRequest, in insightWriteInput) (*mcp.CallToolResult, any, error) {
 	ms.logger(ctx).InfoContext(ctx, "insight_write call", slog.String("user_id", req.Extra.TokenInfo.UserID))
-	if err := requireScope(req, "insights:write"); err != nil {
+	if err := requireWriteScope(req); err != nil {
 		return nil, nil, err
 	}
 	if ms.store == nil {
@@ -918,7 +919,7 @@ func (ms *mcpServer) insightHistory(ctx context.Context, req *mcp.CallToolReques
 
 func (ms *mcpServer) insightRestore(ctx context.Context, req *mcp.CallToolRequest, in insightRestoreInput) (*mcp.CallToolResult, any, error) {
 	ms.logger(ctx).InfoContext(ctx, "insight_restore call", slog.String("user_id", req.Extra.TokenInfo.UserID))
-	if err := requireScope(req, "insights:write"); err != nil {
+	if err := requireWriteScope(req); err != nil {
 		return nil, nil, err
 	}
 	if ms.store == nil {
@@ -1169,7 +1170,7 @@ func (ms *mcpServer) insightList(ctx context.Context, req *mcp.CallToolRequest, 
 
 func (ms *mcpServer) insightDelete(ctx context.Context, req *mcp.CallToolRequest, in insightDeleteInput) (*mcp.CallToolResult, any, error) {
 	ms.logger(ctx).InfoContext(ctx, "insight_delete call", slog.String("user_id", req.Extra.TokenInfo.UserID))
-	if err := requireScope(req, "insights:write"); err != nil {
+	if err := requireWriteScope(req); err != nil {
 		return nil, nil, err
 	}
 	if ms.store == nil {
@@ -1508,7 +1509,7 @@ func toInsightAuditResponse(audit *store.ProjectAudit) insightAuditResponse {
 
 func (ms *mcpServer) insightUpdate(ctx context.Context, req *mcp.CallToolRequest, in insightUpdateInput) (*mcp.CallToolResult, any, error) {
 	ms.logger(ctx).InfoContext(ctx, "insight_update call", slog.String("user_id", req.Extra.TokenInfo.UserID))
-	if err := requireScope(req, "insights:write"); err != nil {
+	if err := requireWriteScope(req); err != nil {
 		return nil, nil, err
 	}
 	if ms.store == nil {
@@ -1569,9 +1570,9 @@ func supersedingWarnings(warnings []store.InsightLinkWarning) []store.InsightLin
 	return out
 }
 
-func requireScope(req *mcp.CallToolRequest, scope string) error {
-	if !slices.Contains(req.Extra.TokenInfo.Scopes, scope) {
-		return fmt.Errorf("token missing required scope %q", scope)
+func requireWriteScope(req *mcp.CallToolRequest) error {
+	if !slices.Contains(req.Extra.TokenInfo.Scopes, "insights:write") {
+		return fmt.Errorf("token missing required scope %q", "insights:write")
 	}
 	return nil
 }

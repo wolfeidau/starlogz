@@ -13,8 +13,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/medama-io/go-useragent"
 	"github.com/medama-io/go-useragent/agents"
-	"github.com/wolfeidau/starlogz/internal/ctxlog"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/wolfeidau/starlogz/internal/ctxlog"
 )
 
 const (

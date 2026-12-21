@@ -21,12 +21,12 @@ check "health" '"status":"healthy"' "$(curl -s "${BASE}/health")"
 
 check "oauth metadata" '"issuer"' "$(curl -s "${BASE}/.well-known/oauth-authorization-server")"
 
-script=$(jq -r .script internal/server/public/manifest.json)
+script=$(jq -r .script internal/server/ui/dist/manifest.json)
 asset_status=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "${BASE}/public/${script}")
 check "dashboard asset" "200 text/javascript" "${asset_status}"
 
-font=$(cd internal/server/public && ls fonts/*.woff2 | head -1)
-want_sum=$(shasum -a 256 "internal/server/public/${font}" | cut -d' ' -f1)
+font=$(cd internal/server/ui/dist && find fonts -maxdepth 1 -name '*.woff2' | head -1)
+want_sum=$(shasum -a 256 "internal/server/ui/dist/${font}" | cut -d' ' -f1)
 got_sum=$(curl -s "${BASE}/public/${font}" | shasum -a 256 | cut -d' ' -f1)
 check "binary font round-trips" "${want_sum}" "${got_sum}"
 

@@ -1,0 +1,9 @@
+{
+  // Bun types only for the tests and build script, so browser code can't type-check against Bun or Node globals.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["src", "build.ts"],
+  "exclude": []
+}

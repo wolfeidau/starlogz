@@ -37,28 +37,28 @@ All tools require `insights:read`. Write tools require `insights:write`.
 
 ### Prerequisites
 
-- Go 1.26+
+- Go 1.27+
 - Docker (for local Postgres)
 - A [GitHub App](https://github.com/settings/apps) (not an OAuth App) with the callback URL set to `http://localhost:8088/auth/github/callback` and **Expire user authorization tokens** enabled
 
 ### Install a release binary
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/wolfeidau/starlogz/main/install.sh | bash
+```sh
+curl -fsSL https://raw.githubusercontent.com/wolfeidau/starlogz/main/install.sh | sh
 ```
 
-This downloads the latest release for your OS and architecture, verifies the SHA256 checksum, and installs `starlogz-server` to `/usr/local/bin`. Use `sudo` automatically if the directory is not writable.
+This downloads the latest release for your OS and architecture, verifies the SHA-256 checksum (plus GitHub Release attestation when `gh` is authenticated and keyless SLSA v1 provenance when `cosign` is installed), and installs `starlogz-server` to `~/.local/bin`.
 
-To install to a different directory:
+To pin a version or install prefix:
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/wolfeidau/starlogz/main/install.sh | INSTALL_DIR=~/bin bash
+```sh
+curl -fsSL https://raw.githubusercontent.com/wolfeidau/starlogz/main/install.sh | sh -s -- --version v0.8.0 --prefix ~/.local
 ```
 
-Or download and run directly:
+Or run a local copy directly:
 
-```bash
-./install.sh --dir ~/bin
+```sh
+./install.sh --prefix ~/.local
 ```
 
 ### Run locally

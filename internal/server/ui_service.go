@@ -9,12 +9,13 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
-	starlogzv1 "github.com/wolfeidau/starlogz/api/gen/proto/go/starlogz/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	starlogzv1 "github.com/wolfeidau/starlogz/api/starlogz/v1"
 	"github.com/wolfeidau/starlogz/internal/insightlinks"
 	"github.com/wolfeidau/starlogz/internal/operations"
 	"github.com/wolfeidau/starlogz/internal/store"
 	"github.com/wolfeidau/starlogz/internal/wideevent"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type webSessionContextKey struct{}
@@ -182,6 +183,7 @@ func (s *uiService) emitOperatorAction(ctx context.Context, name wideevent.Name,
 		reason = wideevent.ReasonThrottled
 	case connect.CodeUnavailable:
 		reason = wideevent.ReasonUpstreamError
+	default:
 	}
 	s.events.Completion(ctx, name, wideevent.OutcomeFailure, reason, started, nil)
 }

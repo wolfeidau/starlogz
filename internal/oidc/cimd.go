@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
+
 	storepkg "github.com/wolfeidau/starlogz/internal/store"
 )
 
@@ -226,7 +227,7 @@ func validateCIMDDocument(clientID string, doc *cimdDocument) error {
 		return fmt.Errorf("%w: redirect_uris is required", ErrCIMDInvalidMetadata)
 	}
 	if err := validateRedirectURIs(doc.RedirectURIs); err != nil {
-		return fmt.Errorf("%w: %v", ErrCIMDInvalidMetadata, err)
+		return fmt.Errorf("%w: %w", ErrCIMDInvalidMetadata, err)
 	}
 	if doc.TokenEndpointAuthMethod != tokenEndpointAuthMethodNone {
 		return fmt.Errorf("%w: only token_endpoint_auth_method=none is supported", ErrCIMDInvalidMetadata)
@@ -241,7 +242,7 @@ func validateCIMDDocument(clientID string, doc *cimdDocument) error {
 		return fmt.Errorf("%w: response_type code is required", ErrCIMDInvalidMetadata)
 	}
 	if err := validateSupportedScope(doc.Scope); err != nil {
-		return fmt.Errorf("%w: %v", ErrCIMDInvalidMetadata, err)
+		return fmt.Errorf("%w: %w", ErrCIMDInvalidMetadata, err)
 	}
 	return nil
 }
