@@ -16,7 +16,7 @@
     "minimumReleaseAge": "0 days",
     "enabled": true
   },
-  "postUpdateOptions": ["gomodTidy"],
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
   "automerge": true,
   "automergeType": "pr",
   "platformAutomerge": true,
