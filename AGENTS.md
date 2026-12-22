@@ -107,10 +107,11 @@ Tools advertise titles and annotations: read-only tools set `readOnlyHint`, only
 Run project commands through `mise exec --` so the repository's configured tool versions are used. `internal/server/web.go` embeds `internal/server/ui/` via `//go:embed pages/index.html all:ui`: when `internal/server/ui/dist/manifest.json` is present it serves the code-split, content-hashed dashboard bundle (`{script, styles}`); on a fresh clone without built assets it falls back to the committed `internal/server/ui/placeholder/index.html` so Go builds, tests, and linters run without Bun. `mise run web:build` (`web/build.ts`) wipes `internal/server/ui/dist/` and writes the hashed assets and `manifest.json` (gitignored, never committed). Hashed files are served immutable; the HTML shell and manifest are `no-cache`. Any check comparing deployed dashboard JS/CSS must compare the manifest's hashed file names.
 
 ```bash
-# Preview affected targets or run all local checks via gonk (same task graph as Buildkite CI)
+# Preview affected targets, validate manifests, or run local checks via gonk (same task graph as Buildkite CI)
+mise exec -- gonk validate --strict
 mise exec -- gonk plan --explain
 mise exec -- gonk run
-mise exec -- gonk run --all
+mise exec -- gonk run --mise --all
 
 # Install UI dependencies and generate embedded dashboard assets
 (cd web && mise exec -- bun install --frozen-lockfile)

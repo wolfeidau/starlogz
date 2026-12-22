@@ -12,9 +12,6 @@ steps:
           name: mise_ci
 
   validate:
-    # Isolated TF_DATA_DIR avoids colliding with a local .terraform/ initialized by bin/tf-init.
-    command: >-
-      TF_DATA_DIR="$(mktemp -d)" && trap 'rm -rf "${TF_DATA_DIR}"' EXIT && export TF_DATA_DIR && terraform init -backend=false -input=false && terraform validate
     retry:
       automatic:
         - exit_status: 75

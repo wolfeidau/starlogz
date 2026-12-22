@@ -26,26 +26,26 @@ url_api = "https://api.github.com/repos/bufbuild/buf/releases/assets/828462367"
 provenance = "minisign"
 
 [[tools."github:wolfeidau/gonk"]]
-version = "0.4.0"
+version = "0.6.0"
 backend = "github:wolfeidau/gonk"
-specifiers = ["0.4.0"]
+specifiers = ["0.6.0"]
 
 [tools."github:wolfeidau/gonk"."platforms.linux-arm64"]
-checksum = "sha256:2a3888df8b44883e9e84286f45ad8617dbdec82f029d253e2cdd69ecca4b3857"
-url = "https://github.com/wolfeidau/gonk/releases/download/v0.4.0/gonk_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/913838283"
+checksum = "sha256:41741164aa1541e2d9fa9c0bdd24413ebcafa3e3325b011212cba0fd0f7369aa"
+url = "https://github.com/wolfeidau/gonk/releases/download/v0.6.0/gonk_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/920454464"
 provenance = "github-attestations"
 
 [tools."github:wolfeidau/gonk"."platforms.linux-x64"]
-checksum = "sha256:2f9d5cde30c0e7b12d1f93411f03b5e46bbbbebcb12bbb2f2a3d29acd8a7f297"
-url = "https://github.com/wolfeidau/gonk/releases/download/v0.4.0/gonk_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/913838251"
+checksum = "sha256:39111f075006b2f3db8b2a38a8190a7d9512fb28782456a478cd25da9973bd93"
+url = "https://github.com/wolfeidau/gonk/releases/download/v0.6.0/gonk_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/920454401"
 provenance = "github-attestations"
 
 [tools."github:wolfeidau/gonk"."platforms.macos-arm64"]
-checksum = "sha256:4775632c9d5415176ffa9a5b923e49995cd69686856384989900204c9ccd112d"
-url = "https://github.com/wolfeidau/gonk/releases/download/v0.4.0/gonk_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/913838216"
+checksum = "sha256:6ec5b49f0a2f1c2978f90e14c7a59bca2441b256a6113cb39476b9c7e77d3dc4"
+url = "https://github.com/wolfeidau/gonk/releases/download/v0.6.0/gonk_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/920454357"
 provenance = "github-attestations"
 
 [[tools.go]]

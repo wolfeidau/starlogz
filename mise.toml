@@ -3,7 +3,7 @@ experimental = true
 lockfile = true
 
 [tools]
-"github:wolfeidau/gonk" = "0.4.0"
+"github:wolfeidau/gonk" = "0.6.0"
 go = "1.27.5"
 golangci-lint = "2.16.0"
 goreleaser = "v2.20.6"
