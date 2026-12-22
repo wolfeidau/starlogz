@@ -2,6 +2,8 @@ group: ":mag: starlogz"
 
 global_inputs:
   - ".buildkite/**"
+  - "!.buildkite/deploy/**"
+  - "!.buildkite/release/**"
 
 global_excludes:
   - "**/*.md"
@@ -10,7 +12,7 @@ global_excludes:
 steps:
   lint:
     label: ":golangci-lint: lint"
-    command: "mise run check:tidy && mise run check:api && golangci-lint run --verbose --timeout 3m && shellcheck install.sh .buildkite/plugins/*/hooks/* bin/deploy infra/sam/run infra/sam/smoke web/scripts/check-layout.sh"
+    command: "gonk validate --strict && mise run check:tidy && mise run check:api && golangci-lint run --verbose --timeout 3m && shellcheck install.sh .buildkite/plugins/*/hooks/* bin/deploy infra/sam/run infra/sam/smoke web/scripts/check-layout.sh"
     add_inputs:
       - "api/**"
       - "buf.yaml"

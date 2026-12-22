@@ -17,7 +17,7 @@ steps:
       - gonk-pipeline.yml
       - gonk-annotation.md
       - gonk-shadow.json
-    command: gonk emit | buildkite-agent pipeline upload --no-interpolation
+    command: gonk validate --strict && gonk emit | buildkite-agent pipeline upload --no-interpolation
     plugins:
       - ./.buildkite/plugins/mise-cache:
           dir: .buildkite/gonk
