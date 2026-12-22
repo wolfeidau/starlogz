@@ -3,5 +3,5 @@ experimental = true
 lockfile = true
 
 [tools]
-bun = "1.4.5"
+bun = "1.5.0"
 buf = "1.76.0"
