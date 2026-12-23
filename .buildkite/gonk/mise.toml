@@ -3,4 +3,4 @@ experimental = true
 lockfile = true
 
 [tools]
-"github:wolfeidau/gonk" = "0.6.0"
+"github:wolfeidau/gonk" = "0.7.0"

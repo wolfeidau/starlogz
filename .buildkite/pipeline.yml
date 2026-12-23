@@ -9,6 +9,7 @@ steps:
     env:
       GONK_FETCH_BASE: "true"
       GONK_SHADOW: "default-branch"
+      GONK_VALIDATE: "strict"
       GONK_ANNOTATE: "true"
       GONK_PIPELINE_OUT: gonk-pipeline.yml
       GONK_ANNOTATION_OUT: gonk-annotation.md
@@ -17,7 +18,9 @@ steps:
       - gonk-pipeline.yml
       - gonk-annotation.md
       - gonk-shadow.json
-    command: gonk validate --strict && gonk emit | buildkite-agent pipeline upload --no-interpolation
+    command: |
+      set -euo pipefail
+      gonk emit | buildkite-agent pipeline upload --no-interpolation
     plugins:
       - ./.buildkite/plugins/mise-cache:
           dir: .buildkite/gonk
