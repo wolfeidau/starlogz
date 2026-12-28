@@ -3,24 +3,24 @@
 lockfile_version = 5
 
 [[tools."github:wolfeidau/gonk"]]
-version = "0.7.0"
+version = "0.8.0"
 backend = "github:wolfeidau/gonk"
-specifiers = ["0.7.0"]
+specifiers = ["v0.8.0"]
 
 [tools."github:wolfeidau/gonk"."platforms.linux-arm64"]
-checksum = "sha256:62e560816cf4159c4ccb274913317d38bb7ece1772da5299b747179ece7d2517"
-url = "https://github.com/wolfeidau/gonk/releases/download/v0.7.0/gonk_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924506267"
+checksum = "sha256:6953274022dbfcf4afc66f2abea39acc7ccd114573c3711b6e3bd7db4fc0c374"
+url = "https://github.com/wolfeidau/gonk/releases/download/v0.8.0/gonk_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924766507"
 provenance = "github-attestations"
 
 [tools."github:wolfeidau/gonk"."platforms.linux-x64"]
-checksum = "sha256:a66cb200bafb17a478bd0f8a160cabde3184dc14975421c453286b2dcabc3978"
-url = "https://github.com/wolfeidau/gonk/releases/download/v0.7.0/gonk_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924506177"
+checksum = "sha256:75000308f70421c0685027675589344bf840a17a17194aa6f3681eea8988368b"
+url = "https://github.com/wolfeidau/gonk/releases/download/v0.8.0/gonk_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924766454"
 provenance = "github-attestations"
 
 [tools."github:wolfeidau/gonk"."platforms.macos-arm64"]
-checksum = "sha256:e0386b532bf1c75c9a776df69d78494ab0241a0190d5907606dfdf60ab2db3fb"
-url = "https://github.com/wolfeidau/gonk/releases/download/v0.7.0/gonk_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924506140"
+checksum = "sha256:1ccb76b5762884863cc31e36c2718b1b61de0a9c8ae8f50d757fc8e0816af045"
+url = "https://github.com/wolfeidau/gonk/releases/download/v0.8.0/gonk_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924766370"
 provenance = "github-attestations"

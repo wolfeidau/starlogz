@@ -26,26 +26,26 @@ url_api = "https://api.github.com/repos/bufbuild/buf/releases/assets/828462367"
 provenance = "minisign"
 
 [[tools."github:wolfeidau/gonk"]]
-version = "0.7.0"
+version = "0.8.0"
 backend = "github:wolfeidau/gonk"
-specifiers = ["0.7.0"]
+specifiers = ["v0.8.0"]
 
 [tools."github:wolfeidau/gonk"."platforms.linux-arm64"]
-checksum = "sha256:62e560816cf4159c4ccb274913317d38bb7ece1772da5299b747179ece7d2517"
-url = "https://github.com/wolfeidau/gonk/releases/download/v0.7.0/gonk_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924506267"
+checksum = "sha256:6953274022dbfcf4afc66f2abea39acc7ccd114573c3711b6e3bd7db4fc0c374"
+url = "https://github.com/wolfeidau/gonk/releases/download/v0.8.0/gonk_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924766507"
 provenance = "github-attestations"
 
 [tools."github:wolfeidau/gonk"."platforms.linux-x64"]
-checksum = "sha256:a66cb200bafb17a478bd0f8a160cabde3184dc14975421c453286b2dcabc3978"
-url = "https://github.com/wolfeidau/gonk/releases/download/v0.7.0/gonk_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924506177"
+checksum = "sha256:75000308f70421c0685027675589344bf840a17a17194aa6f3681eea8988368b"
+url = "https://github.com/wolfeidau/gonk/releases/download/v0.8.0/gonk_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924766454"
 provenance = "github-attestations"
 
 [tools."github:wolfeidau/gonk"."platforms.macos-arm64"]
-checksum = "sha256:e0386b532bf1c75c9a776df69d78494ab0241a0190d5907606dfdf60ab2db3fb"
-url = "https://github.com/wolfeidau/gonk/releases/download/v0.7.0/gonk_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924506140"
+checksum = "sha256:1ccb76b5762884863cc31e36c2718b1b61de0a9c8ae8f50d757fc8e0816af045"
+url = "https://github.com/wolfeidau/gonk/releases/download/v0.8.0/gonk_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/wolfeidau/gonk/releases/assets/924766370"
 provenance = "github-attestations"
 
 [[tools.go]]
@@ -99,26 +99,26 @@ url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/8
 provenance = "github-attestations"
 
 [[tools.goreleaser]]
-version = "v2.20.6"
+version = "v2.20.7"
 backend = "aqua:goreleaser/goreleaser"
-specifiers = ["v2.20.6"]
+specifiers = ["v2.20.7"]
 
 [tools.goreleaser."platforms.linux-arm64"]
-checksum = "sha256:c2186d626995175f51927d895e2a596dd2cf9da3be076349a39a20e7e0562b1b"
-url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/860397597"
+checksum = "sha256:afd3adc9721a82a754d79bb0f5e9c985dd763e76b08fa055fcca4e3630585672"
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/922913873"
 provenance = "github-attestations"
 
 [tools.goreleaser."platforms.linux-x64"]
-checksum = "sha256:73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02"
-url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Linux_x86_64.tar.gz"
-url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/860397604"
+checksum = "sha256:64e922d54505a8ac65e01b8d494833092c28310c49f4601a41a9d5bc7cda8553"
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Linux_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/922914614"
 provenance = "github-attestations"
 
 [tools.goreleaser."platforms.macos-arm64"]
-checksum = "sha256:626cb204a85e69f8863fc46379a741b6ac95316280a275a36c11003ca742a1ad"
-url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Darwin_all.tar.gz"
-url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/860397800"
+checksum = "sha256:d7cc3bf388f7e9cd5646fb5b24b3f16c88a830f59801195a9bad3a667ebf93ce"
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Darwin_all.tar.gz"
+url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/922914655"
 provenance = "github-attestations"
 
 [[tools.lefthook]]
