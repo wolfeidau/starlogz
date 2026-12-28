@@ -4,11 +4,11 @@ lockfile = true
 
 [tools]
 go = "1.27.5"
-goreleaser = "v2.20.6"
+goreleaser = "v2.20.7"
 buf = "1.76.0"
 "go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12"
 "go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.2.0"
 bun = "1.5.0"
 terraform = "1.17.3"
-aws-cli = "2.44.6"
+aws-cli = "2.44.8"
 jq = "1.8.2"
