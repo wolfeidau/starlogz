@@ -15,7 +15,7 @@ require (
 	github.com/getsentry/sentry-go/otel v0.50.1
 	github.com/google/jsonschema-go v0.4.4
 	github.com/google/uuid v1.6.0
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/lestrrat-go/jwx/v4 v4.8.0
 	github.com/lmittmann/tint v1.2.1
 	github.com/medama-io/go-useragent v1.2.5
